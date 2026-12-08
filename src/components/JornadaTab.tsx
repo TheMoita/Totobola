@@ -469,7 +469,7 @@ export function JornadaTab({
 
       {/* Fixed Betano-style Betslip Bar above floating navigation capsule */}
       {!isLocked && (
-        <div className="fixed left-3 right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-30 mx-auto max-w-[420px] rounded-2xl border border-black/10 bg-white/95 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.10)] backdrop-blur-md supports-[backdrop-filter:blur(1px)]:bg-white/90">
+        <div className="fixed left-3 right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-[35] mx-auto max-w-[420px] rounded-2xl border border-black/10 bg-white/95 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.10)] backdrop-blur-md supports-[backdrop-filter:blur(1px)]:bg-white/90">
           <div className="w-full">
             {confirmUnusedDuplas && validation.warnings.length > 0 && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E]">

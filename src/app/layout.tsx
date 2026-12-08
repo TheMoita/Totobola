@@ -24,7 +24,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#C8102E",
+  themeColor: "#F3F4F6",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -37,8 +37,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-PT" className="bg-[#F4F5F7]">
-      <body className="min-h-dvh bg-[#F4F5F7] text-[#111827] antialiased selection:bg-[#C8102E]/15 selection:text-[#C8102E]">
+    <html lang="pt-PT" className="bg-[#F3F4F6]">
+      <body className="min-h-dvh bg-[#F3F4F6] text-[#111827] antialiased selection:bg-[#C8102E]/15 selection:text-[#C8102E]">
         <PwaRegister />
         {children}
       </body>

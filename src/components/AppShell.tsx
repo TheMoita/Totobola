@@ -137,7 +137,7 @@ export function AppShell({ user }: AppShellProps) {
   );
 
   return (
-    <div className="min-h-dvh bg-[#F4F5F7] text-[#111827]">
+    <div className="min-h-dvh bg-[#F3F4F6] text-[#111827]">
       {/* Compact Red Sportsbook Header */}
       <header className="sticky top-0 z-40 bg-[#C8102E] pt-[env(safe-area-inset-top,0px)] text-white shadow-sm">
         <div className="mx-auto flex h-13 max-w-md items-center justify-between px-3.5">
@@ -243,14 +243,11 @@ export function AppShell({ user }: AppShellProps) {
         )}
       </main>
 
-      {/* Bottom safe-area neutral backdrop so theme-color red & scrolling cards never bleed below the floating capsule */}
+      {/* Smooth bottom scrim behind floating betslip bar & navigation capsule */}
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col"
-      >
-        <div className="h-8 bg-gradient-to-t from-[#F4F5F7] via-[#F4F5F7]/85 to-transparent" />
-        <div className="h-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-[#F4F5F7]" />
-      </div>
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30 h-[calc(7rem+env(safe-area-inset-bottom,0px))] bg-gradient-to-t from-[#F3F4F6] via-[#F3F4F6]/85 to-transparent"
+      />
 
       {/* Fixed Floating Capsule Navigation */}
       <nav
