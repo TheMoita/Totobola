@@ -1,7 +1,16 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, PlusCircle, RefreshCw, Wrench } from "lucide-react";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  PlusCircle,
+  RefreshCw,
+  RotateCcw,
+  Wrench,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import type { CompetitionCategory } from "@/lib/leagues";
 import type {
   AdminOverviewApiResponse,
@@ -47,6 +56,11 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
   const [repAwayTeam, setRepAwayTeam] = useState("");
   const [repKickoffLocal, setRepKickoffLocal] = useState("");
 
+  // Safe round regeneration confirmation modal
+  const [mounted, setMounted] = useState(false);
+  const [confirmRegenerateRound, setConfirmRegenerateRound] =
+    useState<AdminRoundRow | null>(null);
+
   async function loadOverview() {
     setLoading(true);
     try {
@@ -67,8 +81,55 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
   }
 
   useEffect(() => {
+    setMounted(true);
     loadOverview();
   }, []);
+
+  useEffect(() => {
+    if (!confirmRegenerateRound) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && busyKey === null) {
+        setConfirmRegenerateRound(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [confirmRegenerateRound, busyKey]);
+
+  async function handleConfirmRegenerate() {
+    if (!confirmRegenerateRound) return;
+    const targetRound = confirmRegenerateRound;
+    setBusyKey(`regen-${targetRound.id}`);
+    setFeedback(null);
+
+    try {
+      const res = await fetch(
+        `/api/admin/rounds/${encodeURIComponent(targetRound.id)}/regenerate`,
+        { method: "POST" }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error ?? "Não foi possível regenerar a jornada.");
+      }
+
+      setFeedback({
+        type: json.created ? "ok" : "error",
+        text: json.created
+          ? `Jornada regenerada (#${json.roundNumber} com ${json.totalMatches} jogos). Boletins anteriores apagados: ${json.deletedPredictionsCount}.`
+          : `Jornada apagada, mas a nova geração devolveu: ${json.reason ?? "indisponível"}.`,
+      });
+      setConfirmRegenerateRound(null);
+      await Promise.all([loadOverview(), onDataChanged()]);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error ? err.message : "Erro ao regenerar jornada.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
 
   async function handleGenerate(category: CompetitionCategory) {
     setBusyKey(`gen-${category}`);
@@ -481,14 +542,27 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
                   key={round.id}
                   className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2.5"
                 >
-                  <div className="flex items-center justify-between text-xs font-bold text-[#111827]">
-                    <span>
-                      {round.category === "DOMESTIC" ? "Ligas" : "Europeias"} J
-                      {round.roundNumber}
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#6B7280]">
-                      {round.status}
-                    </span>
+                  <div className="flex items-center justify-between gap-2 text-xs font-bold text-[#111827]">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <span>
+                        {round.category === "DOMESTIC" ? "Ligas" : "Europeias"} J
+                        {round.roundNumber}
+                      </span>
+                      <span className="text-[11px] font-semibold text-[#6B7280]">
+                        • {round.status}
+                      </span>
+                    </div>
+                    {isOpen && (
+                      <button
+                        type="button"
+                        disabled={busyKey !== null}
+                        onClick={() => setConfirmRegenerateRound(round)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2 py-1 text-[10px] font-bold text-[#C8102E] transition hover:bg-[#FEE2E2] disabled:opacity-50"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        Regenerar
+                      </button>
+                    )}
                   </div>
                   <div className="mt-2 space-y-1.5">
                     {round.matches.map((m) => (
@@ -626,6 +700,89 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
           )}
         </div>
       </section>
+
+      {mounted &&
+        confirmRegenerateRound &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirmar regeneração da jornada"
+            onClick={() => {
+              if (busyKey === null) setConfirmRegenerateRound(null);
+            }}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-white text-[#111827] shadow-xl"
+            >
+              <div className="flex items-center justify-between bg-[#C8102E] px-4 py-3 text-white">
+                <div className="flex items-center gap-2">
+                  <RotateCcw className="h-4 w-4" />
+                  <h3 className="text-sm font-extrabold">Regenerar Jornada</h3>
+                </div>
+                <button
+                  type="button"
+                  disabled={busyKey !== null}
+                  onClick={() => setConfirmRegenerateRound(null)}
+                  aria-label="Fechar confirmação"
+                  className="flex h-7 w-7 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25 disabled:opacity-50"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 p-4">
+                <p className="text-xs leading-relaxed text-[#374151]">
+                  Vais apagar e gerar de novo a jornada{" "}
+                  <strong>
+                    {confirmRegenerateRound.category === "DOMESTIC"
+                      ? "Ligas"
+                      : "Europeias"}{" "}
+                    #{confirmRegenerateRound.roundNumber}
+                  </strong>{" "}
+                  usando o algoritmo atual de relevância e classificações da
+                  ESPN.
+                </p>
+
+                <div
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                    confirmRegenerateRound.predictionsCount > 0
+                      ? "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                      : "border-[#E5E7EB] bg-[#F9FAFB] text-[#4B5563]"
+                  }`}
+                >
+                  {confirmRegenerateRound.predictionsCount > 0
+                    ? `Atenção: já existem ${confirmRegenerateRound.predictionsCount} boletim(ns) submetido(s) nesta jornada que serão apagados permanentemente.`
+                    : "Ainda não existem boletins submetidos nesta jornada."}
+                </div>
+
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={() => setConfirmRegenerateRound(null)}
+                    className="h-10 flex-1 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] text-xs font-bold text-[#374151] hover:bg-[#F3F4F6] disabled:opacity-50"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyKey !== null}
+                    onClick={handleConfirmRegenerate}
+                    className="h-10 flex-1 rounded-xl bg-[#C8102E] text-xs font-extrabold text-white transition hover:bg-[#A30D24] disabled:opacity-60"
+                  >
+                    {busyKey?.startsWith("regen-")
+                      ? "A regenerar..."
+                      : "Confirmar"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

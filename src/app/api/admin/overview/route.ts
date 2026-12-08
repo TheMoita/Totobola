@@ -1,7 +1,7 @@
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { getDb } from "@/db";
-import { leaguesConfig, matches, rounds, syncLogs } from "@/db/schema";
+import { leaguesConfig, matches, predictions, rounds, syncLogs } from "@/db/schema";
 import { requireAdminUser } from "@/lib/auth";
 import { handleRouteError } from "@/lib/http";
 import { ensureActiveSeasonAndDefaults } from "@/lib/services/round-service";
@@ -29,20 +29,34 @@ export async function GET() {
     ]);
 
     const roundIds = seasonRounds.map((r) => r.id);
-    const roundMatches =
+    const [roundMatches, roundPredictions] =
       roundIds.length > 0
-        ? await db
-            .select()
-            .from(matches)
-            .where(inArray(matches.roundId, roundIds))
-            .orderBy(asc(matches.slotNumber))
-        : [];
+        ? await Promise.all([
+            db
+              .select()
+              .from(matches)
+              .where(inArray(matches.roundId, roundIds))
+              .orderBy(asc(matches.slotNumber)),
+            db
+              .select({ id: predictions.id, roundId: predictions.roundId })
+              .from(predictions)
+              .where(inArray(predictions.roundId, roundIds)),
+          ])
+        : [[], []];
 
     const matchesByRound = new Map<string, typeof roundMatches>();
     for (const m of roundMatches) {
       const list = matchesByRound.get(m.roundId) ?? [];
       list.push(m);
       matchesByRound.set(m.roundId, list);
+    }
+
+    const predictionsCountByRound = new Map<string, number>();
+    for (const p of roundPredictions) {
+      predictionsCountByRound.set(
+        p.roundId,
+        (predictionsCountByRound.get(p.roundId) ?? 0) + 1
+      );
     }
 
     return NextResponse.json({
@@ -58,6 +72,7 @@ export async function GET() {
         ...r,
         lockTimeUtc: r.lockTimeUtc.toISOString(),
         createdAt: r.createdAt.toISOString(),
+        predictionsCount: predictionsCountByRound.get(r.id) ?? 0,
         matches: (matchesByRound.get(r.id) ?? []).map((m) => ({
           ...m,
           kickoffUtc: m.kickoffUtc.toISOString(),

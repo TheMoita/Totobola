@@ -94,6 +94,7 @@ export interface AdminRoundRow {
   status: "OPEN" | "LOCKED" | "FINISHED";
   lockTimeUtc: string;
   createdAt: string;
+  predictionsCount: number;
   matches: AdminRoundMatch[];
 }
 
