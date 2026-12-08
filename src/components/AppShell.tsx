@@ -15,6 +15,7 @@ import { DEFAULT_SCORING_RULES } from "@/lib/domain/scoring";
 import type { CompetitionCategory } from "@/lib/leagues";
 import type { ActiveRoundsApiResponse } from "@/lib/types";
 import { AdminTab } from "./AdminTab";
+import { AppUpdateBanner } from "./AppUpdateBanner";
 import { ClassificacaoTab } from "./ClassificacaoTab";
 import { CompararTab } from "./CompararTab";
 import { JornadaTab } from "./JornadaTab";
@@ -204,6 +205,8 @@ export function AppShell({ user }: AppShellProps) {
 
       {/* Main Content Area */}
       <main className="mx-auto w-full max-w-md px-3 pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+        <AppUpdateBanner />
+
         {data?.espnAlert.hasError && (
           <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2.5 text-xs text-[#92400E]">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />

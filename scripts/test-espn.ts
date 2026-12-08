@@ -1,3 +1,4 @@
+import { buildRoundDraw, createSeededRng } from "../src/lib/domain/round-generator";
 import {
   getDomesticWeekendWindow,
   getEuropeanWeekWindow,
@@ -10,6 +11,7 @@ import {
 import {
   enumerateUtcDates,
   fetchLeaguesForUtcWindow,
+  fetchStandingsForLeagues,
 } from "../src/lib/providers/espn";
 
 async function main() {
@@ -26,7 +28,7 @@ async function main() {
     europeanWindow.endUtc
   );
 
-  console.log("=== Teste Real ESPN API (Tempos & Cobertura) ===");
+  console.log("=== Teste Real ESPN API (Scoreboard + Standings + Relevância) ===");
   console.log("Data UTC atual:", now.toISOString());
   console.log(
     `Janela Ligas Nacionais (Sex-Seg, ${weekendWindow.weekKey}):`,
@@ -39,66 +41,76 @@ async function main() {
   console.log("");
 
   const domesticStartedAt = Date.now();
-  const domesticResults = await fetchLeaguesForUtcWindow(
-    ENABLED_DOMESTIC_LEAGUE_SLUGS,
-    weekendWindow
-  );
+  const [domesticResults, domesticStandings] = await Promise.all([
+    fetchLeaguesForUtcWindow(ENABLED_DOMESTIC_LEAGUE_SLUGS, weekendWindow),
+    fetchStandingsForLeagues(ENABLED_DOMESTIC_LEAGUE_SLUGS),
+  ]);
   const domesticTotalMs = Date.now() - domesticStartedAt;
 
   const europeanStartedAt = Date.now();
-  const europeanResults = await fetchLeaguesForUtcWindow(
-    EUROPEAN_LEAGUE_SLUGS,
-    europeanWindow
-  );
+  const [europeanResults, europeanStandings] = await Promise.all([
+    fetchLeaguesForUtcWindow(EUROPEAN_LEAGUE_SLUGS, europeanWindow),
+    fetchStandingsForLeagues(EUROPEAN_LEAGUE_SLUGS),
+  ]);
   const europeanTotalMs = Date.now() - europeanStartedAt;
-
-  const por2StartedAt = Date.now();
-  const [por2Result] = await fetchLeaguesForUtcWindow(["por.2"], weekendWindow);
-  const por2TotalMs = Date.now() - por2StartedAt;
 
   const leagueBySlug = new Map(DEFAULT_LEAGUES.map((l) => [l.slug, l]));
 
   console.log(
-    `--- 8 LIGAS NACIONAIS ATIVAS (tempo total paralelo: ${domesticTotalMs}ms) ---`
+    `--- 8 LIGAS NACIONAIS ATIVAS (scoreboard + standings em paralelo: ${domesticTotalMs}ms) ---`
   );
   for (const res of domesticResults) {
     const info = leagueBySlug.get(res.slug);
-    const name = info?.name ?? res.slug;
-    const sample = res.events[0]
-      ? `${res.events[0].homeTeam} vs ${res.events[0].awayTeam} (${res.events[0].kickoffUtc.toISOString()})`
-      : "—";
+    const st = domesticStandings.results.find((s) => s.slug === res.slug);
     console.log(
-      `${res.slug.padEnd(18)} | ${name.padEnd(23)} | ok=${String(res.ok).padEnd(5)} | HTTP=[${res.httpStatuses.join(",")}] | ${String(res.avgLatencyMs).padStart(4)}ms | jogos=${String(res.events.length).padStart(2)} | exemplo: ${sample}`
+      `${res.slug.padEnd(10)} | ${(info?.name ?? res.slug).padEnd(20)} | jogos=${String(res.events.length).padStart(2)} | standings=${st?.ok ? `${st.entriesCount} equipas (${st.latencyMs}ms)` : "erro"}`
     );
   }
 
   console.log(
-    `\n--- 3 COMPETIÇÕES EUROPEIAS (tempo total paralelo: ${europeanTotalMs}ms) ---`
+    `\n--- 3 COMPETIÇÕES EUROPEIAS (scoreboard + standings em paralelo: ${europeanTotalMs}ms) ---`
   );
   for (const res of europeanResults) {
     const info = leagueBySlug.get(res.slug);
-    const name = info?.name ?? res.slug;
-    const sample = res.events[0]
-      ? `${res.events[0].homeTeam} vs ${res.events[0].awayTeam} (${res.events[0].kickoffUtc.toISOString()})`
-      : "—";
+    const st = europeanStandings.results.find((s) => s.slug === res.slug);
     console.log(
-      `${res.slug.padEnd(18)} | ${name.padEnd(23)} | ok=${String(res.ok).padEnd(5)} | HTTP=[${res.httpStatuses.join(",")}] | ${String(res.avgLatencyMs).padStart(4)}ms | jogos=${String(res.events.length).padStart(2)} | exemplo: ${sample}`
+      `${res.slug.padEnd(18)} | ${(info?.name ?? res.slug).padEnd(23)} | jogos=${String(res.events.length).padStart(2)} | standings=${st?.ok ? `${st.entriesCount} equipas (${st.latencyMs}ms)` : "erro"}`
     );
   }
 
-  console.log(`\n--- DIAGNÓSTICO por.2 (${por2TotalMs}ms) ---`);
-  console.log(
-    por2Result?.ok
-      ? `por.2 disponível (${por2Result.events.length} jogos).`
-      : `por.2 INDISPONÍVEL (HTTP [${por2Result?.httpStatuses.join(",")}]) — desativada por defeito no seed.`
-  );
+  const allDomesticCandidates = domesticResults.flatMap((r) => r.events);
+  const weekendDraw = buildRoundDraw({
+    category: "DOMESTIC",
+    candidates: allDomesticCandidates,
+    nowUtc: now,
+    window: weekendWindow,
+    standingsByLeague: domesticStandings.standingsByLeague,
+    rng: createSeededRng(20261211),
+  });
+
+  console.log("\n--- SIMULAÇÃO DOS 15 JOGOS ESCOLHIDOS (FIM DE SEMANA) ---");
+  if (!weekendDraw.created) {
+    console.log(`Não foi possível gerar jornada (${weekendDraw.reason}).`);
+  } else {
+    console.log(
+      `Fecho previsto: ${weekendDraw.lockTimeUtc.toISOString()} | Max Duplas: ${weekendDraw.maxDuplas}`
+    );
+    for (const m of weekendDraw.matches) {
+      const rHome = m.homeRank ? `${m.homeRank}º` : "?";
+      const rAway = m.awayRank ? `${m.awayRank}º` : "?";
+      const tag = m.isExactScore ? " [15.º EXATO]" : "";
+      console.log(
+        `#${String(m.slotNumber).padStart(2)} | ${m.leagueSlug.padEnd(6)} | score=${m.relevanceScore.toFixed(2).padStart(5)} | ${m.homeTeam} (${rHome}) vs ${m.awayTeam} (${rAway}) | ${m.kickoffUtc.toISOString()}${tag}`
+      );
+    }
+  }
 
   console.log("\n--- RESUMO DE TIMEOUTS ---");
   console.log(
-    `8 Ligas Ativas: ${domesticTotalMs}ms (limite alvo < 8000ms -> ${domesticTotalMs < 8000 ? "OK" : "LENTO"})`
+    `8 Ligas (Scoreboard + Standings): ${domesticTotalMs}ms (limite alvo < 8000ms -> ${domesticTotalMs < 8000 ? "OK" : "LENTO"})`
   );
   console.log(
-    `3 Europeias:    ${europeanTotalMs}ms (limite alvo < 8000ms -> ${europeanTotalMs < 8000 ? "OK" : "LENTO"})`
+    `3 Europeias (Scoreboard + Standings): ${europeanTotalMs}ms (limite alvo < 8000ms -> ${europeanTotalMs < 8000 ? "OK" : "LENTO"})`
   );
 }
 

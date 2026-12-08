@@ -89,9 +89,16 @@ describe("Round generator, windows & idempotency", () => {
     expect(draw.matches[14].slotNumber).toBe(15);
     expect(draw.matches[14].isExactScore).toBe(true);
 
-    // Variety check: all 8 enabled domestic leagues represented in 15 matches
-    const uniqueLeagues = new Set(draw.matches.map((m) => m.leagueSlug));
-    expect(uniqueLeagues.size).toBe(8);
+    // Variety & cap check: no single league exceeds 3 matches, and broad multi-league representation
+    const countsByLeague = new Map<string, number>();
+    for (const m of draw.matches) {
+      countsByLeague.set(m.leagueSlug, (countsByLeague.get(m.leagueSlug) ?? 0) + 1);
+      expect(draw.matches[14].relevanceScore).toBeGreaterThanOrEqual(m.relevanceScore);
+    }
+    expect(countsByLeague.size).toBeGreaterThanOrEqual(6);
+    for (const [, cnt] of countsByLeague) {
+      expect(cnt).toBeLessThanOrEqual(3);
+    }
 
     // None of the excluded IDs can appear
     const ids = new Set(draw.matches.map((m) => m.espnEventId));
@@ -186,7 +193,7 @@ describe("Round generator, windows & idempotency", () => {
       expect(draw5.matches[4].isExactScore).toBe(true);
     }
 
-    // N = 18 (League Phase) -> caps at 15 matches, maxDuplas = 2, balanced 5/5/5 across UCL/UEL/UECL
+    // N = 18 (League Phase) -> caps at 15 matches, maxDuplas = 2, UCL > UEL > UECL priority with all 3 represented
     const candidates18: CandidateMatch[] = Array.from({ length: 18 }, (_, i) =>
       makeCandidate(
         `eu-${i + 1}`,
@@ -213,11 +220,10 @@ describe("Round generator, windows & idempotency", () => {
         },
         {}
       );
-      expect(countByComp).toEqual({
-        "uefa.champions": 5,
-        "uefa.europa": 5,
-        "uefa.europa.conf": 5,
-      });
+      expect(countByComp["uefa.champions"]).toBeGreaterThanOrEqual(5);
+      expect(countByComp["uefa.europa"]).toBeGreaterThanOrEqual(4);
+      expect(countByComp["uefa.europa.conf"]).toBeGreaterThanOrEqual(4);
+      expect(draw18.matches[14].leagueSlug).toBe("uefa.champions");
     }
   });
 

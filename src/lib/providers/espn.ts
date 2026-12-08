@@ -2,6 +2,8 @@ import { z } from "zod";
 
 const ESPN_BASE_URL =
   "https://site.api.espn.com/apis/site/v2/sports/soccer";
+const ESPN_STANDINGS_BASE_URL =
+  "https://site.api.espn.com/apis/v2/sports/soccer";
 const ESPN_TIMEOUT_MS = 4000;
 const ESPN_HEADERS = {
   Accept: "application/json",
@@ -124,9 +126,66 @@ export interface UtcWindow {
   endUtc: Date;
 }
 
+export const EspnStandingsEntrySchema = z.object({
+  team: EspnTeamSchema,
+  stats: z
+    .array(
+      z.object({
+        name: z.string(),
+        value: z.number().optional(),
+      })
+    )
+    .default([]),
+});
+
+export const EspnStandingsResponseSchema = z.object({
+  children: z
+    .array(
+      z.object({
+        standings: z
+          .object({
+            entries: z.array(EspnStandingsEntrySchema).default([]),
+          })
+          .optional(),
+      })
+    )
+    .optional(),
+  standings: z
+    .object({
+      entries: z.array(EspnStandingsEntrySchema).default([]),
+    })
+    .optional(),
+});
+
+export interface TeamStanding {
+  teamId: string;
+  teamName: string;
+  rank: number;
+  points: number;
+  gamesPlayed: number;
+  totalTeams: number;
+}
+
+export interface LeagueStandingsLookup {
+  byTeamId: Record<string, TeamStanding>;
+  byNormalizedName: Record<string, TeamStanding>;
+}
+
+export interface EspnStandingsFetchResult {
+  ok: boolean;
+  slug: string;
+  httpStatus: number | null;
+  latencyMs: number;
+  lookup: LeagueStandingsLookup;
+  entriesCount: number;
+  error: string | null;
+}
+
 export interface NormalizedEspnMatch {
   espnEventId: string;
   leagueSlug: string;
+  homeTeamId: string | null;
+  awayTeamId: string | null;
   homeTeam: string;
   awayTeam: string;
   homeLogo: string | null;
@@ -364,6 +423,8 @@ function normalizeEspnEvent(
   return {
     espnEventId: event.id,
     leagueSlug: slug,
+    homeTeamId: home.team.id ?? null,
+    awayTeamId: away.team.id ?? null,
     homeTeam:
       home.team.shortDisplayName ?? home.team.displayName ?? "Equipa Casa",
     awayTeam:
@@ -565,4 +626,183 @@ export async function fetchLeaguesForUtcWindow(
 ): Promise<EspnLeagueFetchResult[]> {
   const dates = enumerateUtcDates(window.startUtc, window.endUtc);
   return fetchLeaguesForDates(slugs, dates, window);
+}
+
+export function normalizeClubName(name: string): string {
+  return name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+function emptyStandingsLookup(): LeagueStandingsLookup {
+  return { byTeamId: {}, byNormalizedName: {} };
+}
+
+export async function fetchLeagueStandings(
+  slug: string
+): Promise<EspnStandingsFetchResult> {
+  const url = `${ESPN_STANDINGS_BASE_URL}/${encodeURIComponent(slug)}/standings`;
+  const startedAt = Date.now();
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: ESPN_HEADERS,
+      signal: AbortSignal.timeout(ESPN_TIMEOUT_MS),
+      cache: "no-store",
+    });
+
+    const latencyMs = Date.now() - startedAt;
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      return {
+        ok: false,
+        slug,
+        httpStatus: response.status,
+        latencyMs,
+        lookup: emptyStandingsLookup(),
+        entriesCount: 0,
+        error: `HTTP ${response.status}${text ? `: ${text.slice(0, 160)}` : ""}`,
+      };
+    }
+
+    const rawJson: unknown = await response.json();
+    const parsed = EspnStandingsResponseSchema.safeParse(rawJson);
+
+    if (!parsed.success) {
+      return {
+        ok: false,
+        slug,
+        httpStatus: response.status,
+        latencyMs,
+        lookup: emptyStandingsLookup(),
+        entriesCount: 0,
+        error: `Estrutura JSON /standings inválida: ${parsed.error.issues[0]?.message ?? "erro Zod"}`,
+      };
+    }
+
+    const rawEntries: Array<z.infer<typeof EspnStandingsEntrySchema>> = [];
+    for (const child of parsed.data.children ?? []) {
+      rawEntries.push(...(child.standings?.entries ?? []));
+    }
+    if (rawEntries.length === 0 && parsed.data.standings) {
+      rawEntries.push(...parsed.data.standings.entries);
+    }
+
+    const totalTeams = rawEntries.length;
+    const lookup = emptyStandingsLookup();
+
+    for (let index = 0; index < rawEntries.length; index += 1) {
+      const entry = rawEntries[index];
+      const statsMap = new Map<string, number>();
+      for (const s of entry.stats) {
+        if (typeof s.value === "number" && Number.isFinite(s.value)) {
+          statsMap.set(s.name, s.value);
+        }
+      }
+
+      const rank = Math.trunc(statsMap.get("rank") ?? index + 1);
+      const points = Math.trunc(statsMap.get("points") ?? 0);
+      const gamesPlayed = Math.trunc(statsMap.get("gamesPlayed") ?? 0);
+      const teamId = entry.team.id ?? "";
+      const teamName =
+        entry.team.shortDisplayName ?? entry.team.displayName ?? "";
+
+      const standing: TeamStanding = {
+        teamId,
+        teamName,
+        rank: rank >= 1 ? rank : index + 1,
+        points,
+        gamesPlayed,
+        totalTeams,
+      };
+
+      if (teamId) {
+        lookup.byTeamId[teamId] = standing;
+      }
+      const namesToIndex = [
+        entry.team.shortDisplayName,
+        entry.team.displayName,
+        entry.team.abbreviation,
+      ];
+      for (const candidateName of namesToIndex) {
+        if (!candidateName) continue;
+        const norm = normalizeClubName(candidateName);
+        if (norm) {
+          lookup.byNormalizedName[norm] = standing;
+        }
+      }
+    }
+
+    return {
+      ok: true,
+      slug,
+      httpStatus: response.status,
+      latencyMs,
+      lookup,
+      entriesCount: totalTeams,
+      error: null,
+    };
+  } catch (err) {
+    const latencyMs = Date.now() - startedAt;
+    return {
+      ok: false,
+      slug,
+      httpStatus: null,
+      latencyMs,
+      lookup: emptyStandingsLookup(),
+      entriesCount: 0,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Erro desconhecido ao obter classificações ESPN.",
+    };
+  }
+}
+
+export async function fetchStandingsForLeagues(slugs: string[]): Promise<{
+  standingsByLeague: Record<string, LeagueStandingsLookup>;
+  results: EspnStandingsFetchResult[];
+  totalLatencyMs: number;
+}> {
+  const startedAt = Date.now();
+  const settled = await Promise.allSettled(
+    slugs.map((slug) => fetchLeagueStandings(slug))
+  );
+
+  const standingsByLeague: Record<string, LeagueStandingsLookup> = {};
+  const results: EspnStandingsFetchResult[] = [];
+
+  for (let i = 0; i < settled.length; i += 1) {
+    const outcome = settled[i];
+    if (outcome.status === "fulfilled") {
+      results.push(outcome.value);
+      if (outcome.value.ok && outcome.value.entriesCount > 0) {
+        standingsByLeague[outcome.value.slug] = outcome.value.lookup;
+      }
+    } else {
+      results.push({
+        ok: false,
+        slug: slugs[i],
+        httpStatus: null,
+        latencyMs: 0,
+        lookup: emptyStandingsLookup(),
+        entriesCount: 0,
+        error:
+          outcome.reason instanceof Error
+            ? outcome.reason.message
+            : String(outcome.reason),
+      });
+    }
+  }
+
+  return {
+    standingsByLeague,
+    results,
+    totalLatencyMs: Date.now() - startedAt,
+  };
 }

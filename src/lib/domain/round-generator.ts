@@ -1,11 +1,14 @@
 import type { CompetitionCategory } from "@/lib/leagues";
-import type { MatchStatus } from "@/lib/providers/espn";
+import type { LeagueStandingsLookup, MatchStatus } from "@/lib/providers/espn";
+import { selectMatchesByRelevance } from "./match-relevance";
 import { getMaxDuplasForMatchCount } from "./predictions";
 import { computeLockTimeUtc, type RoundWindow } from "./windows";
 
 export interface CandidateMatch {
   espnEventId: string;
   leagueSlug: string;
+  homeTeamId?: string | null;
+  awayTeamId?: string | null;
   homeTeam: string;
   awayTeam: string;
   homeLogo: string | null;
@@ -17,6 +20,9 @@ export interface CandidateMatch {
 export interface DrawnMatch extends CandidateMatch {
   slotNumber: number;
   isExactScore: boolean;
+  relevanceScore: number;
+  homeRank: number | null;
+  awayRank: number | null;
 }
 
 export type RoundDrawResult =
@@ -52,16 +58,6 @@ export function createSeededRng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-function shuffleInPlace<T>(items: T[], rng: () => number): T[] {
-  for (let i = items.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rng() * (i + 1));
-    const tmp = items[i];
-    items[i] = items[j];
-    items[j] = tmp;
-  }
-  return items;
 }
 
 /**
@@ -119,62 +115,20 @@ export function pickEuropeanExactScoreMatch(
   })[0];
 }
 
-function sampleWithLeagueVariety(
-  eligible: CandidateMatch[],
-  targetCount: number,
-  rng: () => number
-): CandidateMatch[] {
-  if (eligible.length <= targetCount) {
-    return shuffleInPlace([...eligible], rng);
-  }
-
-  const bucketsByLeague = new Map<string, CandidateMatch[]>();
-  for (const match of eligible) {
-    const list = bucketsByLeague.get(match.leagueSlug) ?? [];
-    list.push(match);
-    bucketsByLeague.set(match.leagueSlug, list);
-  }
-
-  const leagueKeys = shuffleInPlace(Array.from(bucketsByLeague.keys()), rng);
-  for (const slug of leagueKeys) {
-    const bucket = bucketsByLeague.get(slug);
-    if (bucket) {
-      shuffleInPlace(bucket, rng);
-    }
-  }
-
-  const selected: CandidateMatch[] = [];
-  let madeProgress = true;
-
-  while (selected.length < targetCount && madeProgress) {
-    madeProgress = false;
-    for (const slug of leagueKeys) {
-      if (selected.length >= targetCount) break;
-      const bucket = bucketsByLeague.get(slug);
-      if (bucket && bucket.length > 0) {
-        const nextMatch = bucket.pop();
-        if (nextMatch) {
-          selected.push(nextMatch);
-          madeProgress = true;
-        }
-      }
-    }
-  }
-
-  return selected;
-}
-
 /**
- * Builds a complete round draw (up to `targetMatches`, defaulting to 15) with
- * league variety, exact-score slot placement, lock time calculation, and dynamic
- * dupla allowance.
+ * Builds a complete round draw (up to `targetMatches`, defaulting to 15) using
+ * match relevance scoring, league caps + weighted wildcard variety, highest-relevance
+ * exact-score slot placement, lock time calculation, and dynamic dupla allowance.
  */
 export function buildRoundDraw(params: {
   category: CompetitionCategory;
   candidates: CandidateMatch[];
   nowUtc: Date;
   window?: Pick<RoundWindow, "startUtc" | "endUtc">;
+  standingsByLeague?: Record<string, LeagueStandingsLookup>;
+  leagueCaps?: Record<string, number>;
   targetMatches?: number;
+  coreCount?: number;
   minMatches?: number;
   lockMarginMinutes?: number;
   rng?: () => number;
@@ -184,7 +138,10 @@ export function buildRoundDraw(params: {
     candidates,
     nowUtc,
     window,
+    standingsByLeague,
+    leagueCaps,
     targetMatches = 15,
+    coreCount = 12,
     minMatches = category === "EUROPEAN" ? 1 : 15,
     lockMarginMinutes = 5,
     rng = Math.random,
@@ -210,15 +167,18 @@ export function buildRoundDraw(params: {
     };
   }
 
-  const selected = sampleWithLeagueVariety(eligible, targetMatches, rng);
-
-  const exactMatch =
-    category === "EUROPEAN"
-      ? pickEuropeanExactScoreMatch(selected)
-      : selected[selected.length - 1];
+  const { selected, exactScoreMatch } = selectMatchesByRelevance({
+    category,
+    eligible,
+    standingsByLeague,
+    targetMatches,
+    coreCount,
+    leagueCaps,
+    rng,
+  });
 
   const remaining1x2 = selected
-    .filter((m) => m.espnEventId !== exactMatch.espnEventId)
+    .filter((m) => m.espnEventId !== exactScoreMatch.espnEventId)
     .sort((a, b) => {
       const timeDiff = a.kickoffUtc.getTime() - b.kickoffUtc.getTime();
       if (timeDiff !== 0) return timeDiff;
@@ -227,14 +187,38 @@ export function buildRoundDraw(params: {
 
   const drawnMatches: DrawnMatch[] = [
     ...remaining1x2.map((match, index) => ({
-      ...match,
+      espnEventId: match.espnEventId,
+      leagueSlug: match.leagueSlug,
+      homeTeamId: match.homeTeamId,
+      awayTeamId: match.awayTeamId,
+      homeTeam: match.homeTeam,
+      awayTeam: match.awayTeam,
+      homeLogo: match.homeLogo,
+      awayLogo: match.awayLogo,
+      kickoffUtc: match.kickoffUtc,
+      status: match.status,
       slotNumber: index + 1,
       isExactScore: false,
+      relevanceScore: match.relevanceScore,
+      homeRank: match.homeRank,
+      awayRank: match.awayRank,
     })),
     {
-      ...exactMatch,
+      espnEventId: exactScoreMatch.espnEventId,
+      leagueSlug: exactScoreMatch.leagueSlug,
+      homeTeamId: exactScoreMatch.homeTeamId,
+      awayTeamId: exactScoreMatch.awayTeamId,
+      homeTeam: exactScoreMatch.homeTeam,
+      awayTeam: exactScoreMatch.awayTeam,
+      homeLogo: exactScoreMatch.homeLogo,
+      awayLogo: exactScoreMatch.awayLogo,
+      kickoffUtc: exactScoreMatch.kickoffUtc,
+      status: exactScoreMatch.status,
       slotNumber: remaining1x2.length + 1,
       isExactScore: true,
+      relevanceScore: exactScoreMatch.relevanceScore,
+      homeRank: exactScoreMatch.homeRank,
+      awayRank: exactScoreMatch.awayRank,
     },
   ];
 

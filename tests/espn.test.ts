@@ -246,6 +246,8 @@ describe("ESPN provider — 90-minute regulation score & filters", () => {
   it("filters matches strictly inside the UTC window to eliminate ET/UTC spillover", () => {
     const base: Omit<NormalizedEspnMatch, "espnEventId" | "kickoffUtc"> = {
       leagueSlug: "eng.1",
+      homeTeamId: null,
+      awayTeamId: null,
       homeTeam: "A",
       awayTeam: "B",
       homeLogo: null,

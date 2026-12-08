@@ -7,9 +7,11 @@ export function PwaRegister() {
     if (typeof window === "undefined" || !("serviceWorker" in navigator)) {
       return;
     }
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Service worker registration is best-effort in non-HTTPS local dev.
-    });
+    navigator.serviceWorker
+      .register("/sw.js", { updateViaCache: "none" })
+      .catch(() => {
+        // Service worker registration is best-effort in non-HTTPS local dev.
+      });
   }, []);
 
   return null;

@@ -20,6 +20,7 @@ import { DEFAULT_LEAGUES, type CompetitionCategory } from "@/lib/leagues";
 import {
   fetchLeaguesForDates,
   fetchLeaguesForUtcWindow,
+  fetchStandingsForLeagues,
   formatEspnDate,
   type NormalizedEspnMatch,
 } from "@/lib/providers/espn";
@@ -170,7 +171,10 @@ export async function generateRoundForCategory(
   }
 
   const slugs = enabledLeagues.map((l) => l.slug);
-  const leagueResults = await fetchLeaguesForUtcWindow(slugs, window);
+  const [leagueResults, standingsOutcome] = await Promise.all([
+    fetchLeaguesForUtcWindow(slugs, window),
+    fetchStandingsForLeagues(slugs),
+  ]);
 
   const nowDb = new Date();
   const leagueErrors: string[] = [];
@@ -223,6 +227,7 @@ export async function generateRoundForCategory(
     candidates: allCandidates,
     nowUtc,
     window,
+    standingsByLeague: standingsOutcome.standingsByLeague,
   });
 
   if (!draw.created) {
