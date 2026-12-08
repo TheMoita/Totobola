@@ -1,0 +1,269 @@
+"use client";
+
+import { Lock } from "lucide-react";
+import { getOutcome1X2 } from "@/lib/domain/scoring";
+import type {
+  SerializedComparisonPrediction,
+  SerializedMatch,
+  SerializedPredictionItem,
+  SerializedRoundPayload,
+} from "@/lib/services/privacy";
+import { TeamLogo } from "./TeamLogo";
+
+interface CompararTabProps {
+  round: SerializedRoundPayload | null;
+}
+
+function formatPickLabel(
+  match: SerializedMatch,
+  item: SerializedPredictionItem | undefined
+): string {
+  if (!item) return "—";
+  if (match.isExactScore) {
+    if (item.exactHome === null || item.exactAway === null) return "—";
+    return `${item.exactHome}-${item.exactAway}`;
+  }
+  const parts: string[] = [];
+  if (item.pick1) parts.push("1");
+  if (item.pickX) parts.push("X");
+  if (item.pick2) parts.push("2");
+  return parts.length > 0 ? parts.join("") : "—";
+}
+
+function getPickStatus(
+  match: SerializedMatch,
+  item: SerializedPredictionItem | undefined
+): "hit" | "miss" | "pending" {
+  if (
+    match.status !== "FINISHED" ||
+    match.homeScore90 === null ||
+    match.awayScore90 === null
+  ) {
+    return "pending";
+  }
+  if (!item) return "miss";
+  if (item.pointsEarned > 0) return "hit";
+
+  if (match.isExactScore) {
+    return item.exactHome === match.homeScore90 &&
+      item.exactAway === match.awayScore90
+      ? "hit"
+      : "miss";
+  }
+  const outcome = getOutcome1X2(match.homeScore90, match.awayScore90);
+  const hit =
+    (outcome === "1" && item.pick1) ||
+    (outcome === "X" && item.pickX) ||
+    (outcome === "2" && item.pick2);
+  return hit ? "hit" : "miss";
+}
+
+export function CompararTab({ round }: CompararTabProps) {
+  if (!round) {
+    return (
+      <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center shadow-xs">
+        <p className="text-base font-bold text-[#111827]">
+          Sem jornada para comparar
+        </p>
+        <p className="mt-1 text-sm text-[#6B7280]">
+          Quando existir uma jornada ativa, poderás comparar os palpites aqui.
+        </p>
+      </div>
+    );
+  }
+
+  if (!round.isLocked || !round.comparisonPredictions) {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-5 text-center shadow-xs">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#FEF2F2] text-[#C8102E]">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-bold text-[#111827]">
+            Palpites ocultos até ao fecho
+          </h2>
+          <p className="mt-1.5 text-sm text-[#6B7280]">
+            Por privacidade, os palpites dos outros amigos só ficam visíveis após{" "}
+            <span className="font-semibold text-[#111827]">
+              {new Intl.DateTimeFormat("pt-PT", {
+                weekday: "short",
+                day: "2-digit",
+                month: "2-digit",
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(round.lockTimeUtc))}
+            </span>
+            .
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 shadow-xs">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+            Estado dos Boletins
+          </h3>
+          <div className="mt-2.5 space-y-2">
+            {round.participants.map((p) => (
+              <div
+                key={p.userId}
+                className="flex items-center justify-between rounded-xl border border-[#F3F4F6] bg-[#F9FAFB] px-3 py-2.5"
+              >
+                <div className="flex items-center gap-2">
+                  <span
+                    className="h-2.5 w-2.5 rounded-full"
+                    style={{ backgroundColor: p.avatarColor }}
+                  />
+                  <span className="text-sm font-semibold text-[#111827]">
+                    {p.displayName}
+                  </span>
+                </div>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    p.submitted
+                      ? "bg-[#DCFCE7] text-[#15803D]"
+                      : "bg-[#F3F4F6] text-[#6B7280]"
+                  }`}
+                >
+                  {p.submitted ? "Submetido" : "Pendente"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const players: SerializedComparisonPrediction[] = round.comparisonPredictions;
+  const itemMaps = new Map(
+    players.map((p) => [p.userId, new Map(p.items.map((it) => [it.matchId, it]))])
+  );
+
+  return (
+    <div className="space-y-3 pb-4">
+      {/* Points summary bar */}
+      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-xs">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
+            {round.category === "DOMESTIC" ? "Ligas" : "Europeias"} • Jornada{" "}
+            {round.roundNumber}
+          </span>
+          <span className="text-xs font-semibold text-[#6B7280]">
+            {round.matches.filter((m) => m.status === "FINISHED").length}/
+            {round.matches.length} terminados
+          </span>
+        </div>
+
+        <div className="mt-2.5 grid grid-cols-3 gap-2">
+          {players.map((player) => (
+            <div
+              key={player.userId}
+              className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-2 text-center"
+            >
+              <div className="flex items-center justify-center gap-1">
+                <span
+                  className="h-2 w-2 shrink-0 rounded-full"
+                  style={{ backgroundColor: player.avatarColor }}
+                />
+                <span className="truncate text-xs font-bold text-[#111827]">
+                  {player.displayName}
+                </span>
+              </div>
+              <p className="tabular-nums mt-0.5 text-base font-extrabold text-[#C8102E]">
+                {player.totalPoints} pts
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Per-match comparison cards */}
+      {round.matches.map((match) => {
+        const showScore =
+          match.status === "IN_PROGRESS" || match.status === "FINISHED";
+
+        return (
+          <article
+            key={match.id}
+            className={`rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-xs ${
+              match.isExactScore ? "border-l-4 border-l-[#C8102E]" : ""
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="tabular-nums text-[11px] font-bold text-[#6B7280]">
+                  #{match.slotNumber}
+                </span>
+                <TeamLogo src={match.homeLogo} teamName={match.homeTeam} />
+                <span className="truncate text-xs font-bold text-[#111827]">
+                  {match.homeTeam}
+                </span>
+                <span className="text-[11px] text-[#9CA3AF]">vs</span>
+                <span className="truncate text-xs font-bold text-[#111827]">
+                  {match.awayTeam}
+                </span>
+              </div>
+
+              <div className="shrink-0">
+                {showScore ? (
+                  <span className="tabular-nums rounded-lg bg-[#F3F4F6] px-2 py-0.5 text-xs font-extrabold text-[#111827]">
+                    {match.homeScore90 ?? 0}-{match.awayScore90 ?? 0}
+                  </span>
+                ) : match.status === "POSTPONED" ||
+                  match.status === "CANCELED" ? (
+                  <span className="rounded-lg bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
+                    {match.status === "POSTPONED" ? "Adiado" : "Cancelado"}
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-medium text-[#9CA3AF]">
+                    —
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+              {players.map((player) => {
+                const item = itemMaps.get(player.userId)?.get(match.id);
+                const label = formatPickLabel(match, item);
+                const status = getPickStatus(match, item);
+
+                let boxClass =
+                  "border-[#E5E7EB] bg-[#F9FAFB] text-[#111827]";
+                if (status === "hit") {
+                  boxClass =
+                    "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]";
+                } else if (status === "miss") {
+                  boxClass =
+                    "border-[#FECACA] bg-[#FEE2E2]/70 text-[#991B1B]";
+                }
+
+                return (
+                  <div
+                    key={player.userId}
+                    className={`flex flex-col items-center rounded-lg border px-1.5 py-1.5 text-center ${boxClass}`}
+                  >
+                    <span className="w-full truncate text-[10px] font-semibold opacity-80">
+                      {player.displayName}
+                    </span>
+                    <span className="tabular-nums mt-0.5 text-xs font-extrabold">
+                      {status === "miss" && label !== "—" ? (
+                        <>
+                          <span className="line-through opacity-80">
+                            {label}
+                          </span>{" "}
+                          <span aria-hidden="true">✕</span>
+                        </>
+                      ) : (
+                        label
+                      )}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}

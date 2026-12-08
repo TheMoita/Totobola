@@ -1,0 +1,264 @@
+"use client";
+
+import {
+  AlertTriangle,
+  ClipboardList,
+  Columns3,
+  LogOut,
+  ShieldCheck,
+  Trophy,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
+import type { SessionUser } from "@/lib/auth";
+import type { CompetitionCategory } from "@/lib/leagues";
+import type { ActiveRoundsApiResponse } from "@/lib/types";
+import { AdminTab } from "./AdminTab";
+import { ClassificacaoTab } from "./ClassificacaoTab";
+import { CompararTab } from "./CompararTab";
+import { JornadaTab } from "./JornadaTab";
+
+type NavTab = "JORNADA" | "COMPARAR" | "CLASSIFICACAO" | "ADMIN";
+
+interface AppShellProps {
+  user: SessionUser;
+}
+
+export function AppShell({ user }: AppShellProps) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = useState<NavTab>("JORNADA");
+  const [category, setCategory] = useState<CompetitionCategory>("DOMESTIC");
+  const [data, setData] = useState<ActiveRoundsApiResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const loadActiveRounds = useCallback(async () => {
+    try {
+      const res = await fetch("/api/rounds/active", { cache: "no-store" });
+      if (res.status === 401) {
+        router.push("/login");
+        return;
+      }
+      const json: ActiveRoundsApiResponse = await res.json();
+      if (res.ok) {
+        setData(json);
+        setCooldownSeconds(json.manualSyncCooldownSeconds ?? 0);
+        if (!json.activeEuropean && category === "EUROPEAN") {
+          setCategory("DOMESTIC");
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [category, router]);
+
+  useEffect(() => {
+    loadActiveRounds();
+  }, [loadActiveRounds]);
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setCooldownSeconds((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds]);
+
+  async function handleManualSync(): Promise<{ ok: boolean; message: string }> {
+    try {
+      const res = await fetch("/api/sync-results-manual", { method: "POST" });
+      const json = await res.json();
+      if (res.status === 429) {
+        setCooldownSeconds(json.retryAfterSeconds ?? 60);
+        return {
+          ok: false,
+          message: json.error ?? "Aguarda antes de atualizar novamente.",
+        };
+      }
+      if (!res.ok) {
+        return {
+          ok: false,
+          message: json.error ?? "Erro ao atualizar resultados.",
+        };
+      }
+      setCooldownSeconds(json.cooldownSeconds ?? 120);
+      await loadActiveRounds();
+      return {
+        ok: true,
+        message: json.skipped
+          ? "Ainda não há jogos terminados ou a decorrer para atualizar."
+          : `Atualizados ${json.updatedMatches} jogo(s).`,
+      };
+    } catch {
+      return { ok: false, message: "Falha de rede ao sincronizar." };
+    }
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const hasEuropean = Boolean(data?.activeEuropean);
+  const currentRound =
+    category === "EUROPEAN" && data?.activeEuropean
+      ? data.activeEuropean
+      : (data?.activeDomestic ?? null);
+
+  const showCompetitionTabs =
+    hasEuropean && (activeTab === "JORNADA" || activeTab === "COMPARAR");
+
+  const navItems: Array<{
+    key: NavTab;
+    label: string;
+    icon: typeof ClipboardList;
+  }> = [
+    { key: "JORNADA", label: "Jornada", icon: ClipboardList },
+    { key: "COMPARAR", label: "Comparar", icon: Columns3 },
+    { key: "CLASSIFICACAO", label: "Classificação", icon: Trophy },
+    ...(user.isAdmin
+      ? [{ key: "ADMIN" as const, label: "Admin", icon: ShieldCheck }]
+      : []),
+  ];
+
+  return (
+    <div className="min-h-dvh bg-[#F4F5F7] text-[#111827]">
+      {/* Compact Red Sportsbook Header */}
+      <header className="sticky top-0 z-40 bg-[#C8102E] text-white shadow-sm safe-top">
+        <div className="mx-auto flex h-13 max-w-md items-center justify-between px-3.5">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15 text-xs font-extrabold tracking-tight">
+              1X2
+            </span>
+            <div className="min-w-0">
+              <h1 className="truncate text-sm font-extrabold tracking-tight">
+                Totobola dos Amigos
+              </h1>
+              <p className="truncate text-[11px] text-white/80">
+                {user.displayName}
+                {user.isAdmin ? " • Admin" : ""}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            aria-label="Terminar sessão"
+            className="flex h-8 shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-[11px] font-bold text-white transition hover:bg-white/25 disabled:opacity-60"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span>Sair</span>
+          </button>
+        </div>
+
+        {/* Clean White Competition Tabs below header when European round active */}
+        {showCompetitionTabs && (
+          <div className="border-b border-[#E5E7EB] bg-white text-[#111827]">
+            <div className="mx-auto grid max-w-md grid-cols-2">
+              {(
+                [
+                  { key: "DOMESTIC", label: "Ligas" },
+                  { key: "EUROPEAN", label: "Europeias" },
+                ] as const
+              ).map((item) => {
+                const active = category === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setCategory(item.key)}
+                    className={`relative h-10 text-xs font-extrabold transition ${
+                      active ? "text-[#C8102E]" : "text-[#6B7280]"
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute inset-x-6 bottom-0 h-0.5 rounded-t bg-[#C8102E]" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Main Content Area */}
+      <main className="mx-auto w-full max-w-md px-3 pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+        {data?.espnAlert.hasError && (
+          <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2.5 text-xs text-[#92400E]">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+            <p className="min-w-0 font-semibold">{data.espnAlert.message}</p>
+          </div>
+        )}
+
+        {loading && !data ? (
+          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280] shadow-xs">
+            A carregar campeonato...
+          </div>
+        ) : activeTab === "JORNADA" ? (
+          <JornadaTab
+            round={currentRound}
+            scoringRules={
+              data?.scoringRules ?? {
+                points1x2: 1,
+                pointsExactScore: 3,
+                exactMatchOutcomeFallback: false,
+              }
+            }
+            manualCooldownSeconds={cooldownSeconds}
+            onRefresh={loadActiveRounds}
+            onManualSync={handleManualSync}
+          />
+        ) : activeTab === "COMPARAR" ? (
+          <CompararTab round={currentRound} />
+        ) : activeTab === "CLASSIFICACAO" ? (
+          <ClassificacaoTab />
+        ) : (
+          <AdminTab onDataChanged={loadActiveRounds} />
+        )}
+      </main>
+
+      {/* Fixed Bottom Navigation */}
+      <nav
+        aria-label="Navegação principal"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white safe-bottom"
+      >
+        <div
+          className={`mx-auto grid h-16 max-w-md ${
+            navItems.length === 4 ? "grid-cols-4" : "grid-cols-3"
+          }`}
+        >
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setActiveTab(item.key)}
+                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                  active
+                    ? "text-[#C8102E]"
+                    : "text-[#6B7280] hover:text-[#111827]"
+                }`}
+              >
+                <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    </div>
+  );
+}
