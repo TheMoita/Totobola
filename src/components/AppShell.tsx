@@ -139,7 +139,7 @@ export function AppShell({ user }: AppShellProps) {
   return (
     <div className="min-h-dvh bg-[#F4F5F7] text-[#111827]">
       {/* Compact Red Sportsbook Header */}
-      <header className="sticky top-0 z-40 bg-[#C8102E] text-white shadow-sm safe-top">
+      <header className="sticky top-0 z-40 bg-[#C8102E] pt-[env(safe-area-inset-top,0px)] text-white shadow-sm">
         <div className="mx-auto flex h-13 max-w-md items-center justify-between px-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -243,13 +243,22 @@ export function AppShell({ user }: AppShellProps) {
         )}
       </main>
 
+      {/* Bottom safe-area neutral backdrop so theme-color red & scrolling cards never bleed below the floating capsule */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col"
+      >
+        <div className="h-8 bg-gradient-to-t from-[#F4F5F7] via-[#F4F5F7]/85 to-transparent" />
+        <div className="h-[calc(1.25rem+env(safe-area-inset-bottom,0px))] bg-[#F4F5F7]" />
+      </div>
+
       {/* Fixed Floating Capsule Navigation */}
       <nav
         aria-label="Navegação principal"
         className="fixed left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-[420px] rounded-full border border-black/10 bg-white/95 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.12)] backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-white/85"
       >
         <div
-          className="relative grid h-12"
+          className="relative grid h-12 overflow-hidden rounded-full"
           style={{
             gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
           }}

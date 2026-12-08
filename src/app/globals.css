@@ -16,6 +16,7 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   min-height: 100%;
+  min-height: 100dvh;
   overflow-x: clip;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: contain;
