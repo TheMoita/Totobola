@@ -11,6 +11,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { SessionUser } from "@/lib/auth";
+import { DEFAULT_SCORING_RULES } from "@/lib/domain/scoring";
 import type { CompetitionCategory } from "@/lib/leagues";
 import type { ActiveRoundsApiResponse } from "@/lib/types";
 import { AdminTab } from "./AdminTab";
@@ -208,19 +209,16 @@ export function AppShell({ user }: AppShellProps) {
         ) : activeTab === "JORNADA" ? (
           <JornadaTab
             round={currentRound}
-            scoringRules={
-              data?.scoringRules ?? {
-                points1x2: 1,
-                pointsExactScore: 3,
-                exactMatchOutcomeFallback: false,
-              }
-            }
+            scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
             manualCooldownSeconds={cooldownSeconds}
             onRefresh={loadActiveRounds}
             onManualSync={handleManualSync}
           />
         ) : activeTab === "COMPARAR" ? (
-          <CompararTab round={currentRound} />
+          <CompararTab
+            round={currentRound}
+            scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
+          />
         ) : activeTab === "CLASSIFICACAO" ? (
           <ClassificacaoTab />
         ) : (

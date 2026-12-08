@@ -1,7 +1,8 @@
 import "dotenv/config";
-import { count } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { getDb } from "./index";
 import { leaguesConfig, scoringRules, seasons } from "./schema";
+import { DEFAULT_SCORING_RULES } from "../lib/domain/scoring";
 import { DEFAULT_LEAGUES } from "../lib/leagues";
 
 async function seed() {
@@ -15,15 +16,24 @@ async function seed() {
     })
     .onConflictDoNothing({ target: seasons.name });
 
-  const [{ value: rulesCount }] = await db
-    .select({ value: count() })
-    .from(scoringRules);
+  const [existingRule] = await db.select().from(scoringRules).limit(1);
 
-  if (rulesCount === 0) {
+  if (existingRule) {
+    await db
+      .update(scoringRules)
+      .set({
+        points1x2: DEFAULT_SCORING_RULES.points1x2,
+        pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
+        exactMatchOutcomeFallback:
+          DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
+      })
+      .where(eq(scoringRules.id, existingRule.id));
+  } else {
     await db.insert(scoringRules).values({
-      points1x2: 1,
-      pointsExactScore: 3,
-      exactMatchOutcomeFallback: false,
+      points1x2: DEFAULT_SCORING_RULES.points1x2,
+      pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
+      exactMatchOutcomeFallback:
+        DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
     });
   }
 
@@ -41,7 +51,9 @@ async function seed() {
     )
     .onConflictDoNothing({ target: leaguesConfig.slug });
 
-  console.log("Seed concluído: época 2026/27, regras de pontuação e 12 ligas.");
+  console.log(
+    "Seed concluído: época 2026/27, regras de pontuação (1X2=1, Exato=5, Desfecho=1) e 12 ligas."
+  );
 }
 
 seed().catch((err) => {

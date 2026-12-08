@@ -9,6 +9,8 @@ import {
   syncLogs,
 } from "@/db/schema";
 import { buildRoundDraw } from "@/lib/domain/round-generator";
+import { DEFAULT_SCORING_RULES } from "@/lib/domain/scoring";
+import { selectSmartPollingMatches } from "@/lib/domain/smart-polling";
 import {
   getDomesticWeekendWindow,
   getEuropeanWeekWindow,
@@ -24,7 +26,6 @@ import {
 import { recalculateRoundScores } from "./scoring-service";
 
 const MANUAL_SYNC_COOLDOWN_SECONDS = 120;
-const SMART_POLLING_THRESHOLD_MINUTES = 105;
 
 const RELEVANT_SYNC_JOBS = [
   "cron-generate-weekend",
@@ -68,9 +69,9 @@ export async function ensureActiveSeasonAndDefaults() {
 
   if (rulesCount === 0) {
     await db.insert(scoringRules).values({
-      points1x2: 1,
-      pointsExactScore: 3,
-      exactMatchOutcomeFallback: false,
+      points1x2: DEFAULT_SCORING_RULES.points1x2,
+      pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
+      exactMatchOutcomeFallback: DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
     });
   }
 
@@ -104,6 +105,7 @@ export async function generateRoundForCategory(
   roundNumber?: number;
   weekKey: string;
   totalMatches?: number;
+  espnFailed?: boolean;
   errors?: string[];
 }> {
   const db = getDb();
@@ -210,6 +212,7 @@ export async function generateRoundForCategory(
       created: false,
       reason: "espn_unavailable",
       weekKey: window.weekKey,
+      espnFailed: true,
       errors: leagueErrors,
     };
   }
@@ -328,6 +331,8 @@ export async function syncResultsFromEspn(options?: {
   skipped: boolean;
   updatedMatches: number;
   affectedRounds: number;
+  lockedRounds: number;
+  espnFailed: boolean;
   errors: string[];
 }> {
   const db = getDb();
@@ -346,17 +351,21 @@ export async function syncResultsFromEspn(options?: {
       skipped: true,
       updatedMatches: 0,
       affectedRounds: 0,
+      lockedRounds: 0,
+      espnFailed: false,
       errors: [],
     };
   }
 
-  // Transition OPEN rounds that have crossed lockTimeUtc
+  // Step 0: Transition OPEN rounds that have crossed lockTimeUtc
+  let lockedRounds = 0;
   for (const round of activeRounds) {
     if (round.status === "OPEN" && isRoundLocked(round.lockTimeUtc, nowUtc)) {
       await db
         .update(rounds)
         .set({ status: "LOCKED" })
         .where(eq(rounds.id, round.id));
+      lockedRounds += 1;
     }
   }
 
@@ -367,17 +376,18 @@ export async function syncResultsFromEspn(options?: {
     .where(
       and(
         inArray(matches.roundId, activeRoundIds),
-        ne(matches.status, "FINISHED"),
+        smartPollingOnly
+          ? inArray(matches.status, ["SCHEDULED", "IN_PROGRESS"])
+          : ne(matches.status, "FINISHED"),
         eq(matches.manualOverride, false)
       )
     );
 
-  const cutoffMs =
-    nowUtc.getTime() - SMART_POLLING_THRESHOLD_MINUTES * 60_000;
-
   const matchesToSync = smartPollingOnly
-    ? candidateMatches.filter((m) => m.kickoffUtc.getTime() <= cutoffMs)
-    : candidateMatches.filter((m) => m.kickoffUtc.getTime() <= nowUtc.getTime() + 15 * 60_000);
+    ? selectSmartPollingMatches(candidateMatches, nowUtc)
+    : candidateMatches.filter(
+        (m) => m.kickoffUtc.getTime() <= nowUtc.getTime() + 15 * 60_000
+      );
 
   if (matchesToSync.length === 0) {
     if (!smartPollingOnly) {
@@ -392,6 +402,8 @@ export async function syncResultsFromEspn(options?: {
       skipped: true,
       updatedMatches: 0,
       affectedRounds: 0,
+      lockedRounds,
+      espnFailed: false,
       errors: [],
     };
   }
@@ -478,12 +490,12 @@ export async function syncResultsFromEspn(options?: {
     await recalculateRoundScores(roundId);
   }
 
-  const logStatus =
-    succeededLeagues === 0 && errors.length > 0
-      ? "error"
-      : errors.length > 0
-        ? "warning"
-        : "ok";
+  const espnFailed = succeededLeagues === 0 && errors.length > 0;
+  const logStatus = espnFailed
+    ? "error"
+    : errors.length > 0
+      ? "warning"
+      : "ok";
 
   await db.insert(syncLogs).values({
     jobName,
@@ -496,6 +508,8 @@ export async function syncResultsFromEspn(options?: {
     skipped: false,
     updatedMatches,
     affectedRounds: affectedRoundIds.size,
+    lockedRounds,
+    espnFailed,
     errors,
   };
 }

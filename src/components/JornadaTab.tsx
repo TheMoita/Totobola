@@ -594,17 +594,27 @@ export function JornadaTab({
             <div className="flex items-center justify-between gap-2">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C8102E]">
                 {match.slotNumber}.º JOGO • RESULTADO EXATO (+
-                {scoringRules.pointsExactScore} PTS)
+                {scoringRules.pointsExactScore} PTS
+                {scoringRules.exactMatchOutcomeFallback
+                  ? ` • +${scoringRules.points1x2} DESFECHO`
+                  : ""}
+                )
               </span>
               {match.status === "FINISHED" && isLocked ? (
                 <span
                   className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    earned > 0
+                    earned >= scoringRules.pointsExactScore
                       ? "bg-[#DCFCE7] text-[#15803D]"
-                      : "bg-[#F3F4F6] text-[#6B7280]"
+                      : earned > 0
+                        ? "bg-[#E0F2FE] text-[#0369A1]"
+                        : "bg-[#F3F4F6] text-[#6B7280]"
                   }`}
                 >
-                  +{earned} pts
+                  {earned >= scoringRules.pointsExactScore
+                    ? `+${earned} pts`
+                    : earned > 0
+                      ? `+${earned} pt desfecho`
+                      : "+0 pts"}
                 </span>
               ) : (
                 <StatusBadge match={match} isDupla={false} />

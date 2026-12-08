@@ -14,10 +14,10 @@ export interface SessionUser {
 }
 
 function getAuthSecretBytes(): Uint8Array {
-  const secret = process.env.AUTH_SECRET;
+  const secret = process.env.JWT_SECRET ?? process.env.AUTH_SECRET;
   if (!secret || secret.length < 16) {
     throw new Error(
-      "AUTH_SECRET não configurada ou demasiado curta (mínimo 16 caracteres)."
+      "JWT_SECRET não configurada ou demasiado curta (mínimo 16 caracteres)."
     );
   }
   return new TextEncoder().encode(secret);

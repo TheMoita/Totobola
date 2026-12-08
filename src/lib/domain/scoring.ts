@@ -9,8 +9,8 @@ export interface ScoringRulesConfig {
 
 export const DEFAULT_SCORING_RULES: ScoringRulesConfig = {
   points1x2: 1,
-  pointsExactScore: 3,
-  exactMatchOutcomeFallback: false,
+  pointsExactScore: 5,
+  exactMatchOutcomeFallback: true,
 };
 
 export interface ScorableMatch {

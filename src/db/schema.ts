@@ -58,10 +58,10 @@ export const leaguesConfig = pgTable("leagues_config", {
 export const scoringRules = pgTable("scoring_rules", {
   id: serial("id").primaryKey(),
   points1x2: integer("points_1x2").notNull().default(1),
-  pointsExactScore: integer("points_exact_score").notNull().default(3),
+  pointsExactScore: integer("points_exact_score").notNull().default(5),
   exactMatchOutcomeFallback: boolean("exact_match_outcome_fallback")
     .notNull()
-    .default(false),
+    .default(true),
 });
 
 export const rounds = pgTable(

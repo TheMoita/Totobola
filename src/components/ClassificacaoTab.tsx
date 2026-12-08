@@ -2,7 +2,11 @@
 
 import { ChevronRight, Trophy, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { StandingsFilter } from "@/lib/domain/scoring";
+import {
+  DEFAULT_SCORING_RULES,
+  type ScoringRulesConfig,
+  type StandingsFilter,
+} from "@/lib/domain/scoring";
 import type { SerializedRoundPayload } from "@/lib/services/privacy";
 import type { StandingsApiResponse } from "@/lib/types";
 import { CompararTab } from "./CompararTab";
@@ -15,6 +19,8 @@ export function ClassificacaoTab() {
 
   const [detailRound, setDetailRound] =
     useState<SerializedRoundPayload | null>(null);
+  const [detailScoringRules, setDetailScoringRules] =
+    useState<ScoringRulesConfig>(DEFAULT_SCORING_RULES);
   const [detailLoading, setDetailLoading] = useState(false);
 
   useEffect(() => {
@@ -55,6 +61,9 @@ export function ClassificacaoTab() {
       const json = await res.json();
       if (res.ok && json.selectedRound) {
         setDetailRound(json.selectedRound);
+        if (json.scoringRules) {
+          setDetailScoringRules(json.scoringRules);
+        }
       }
     } finally {
       setDetailLoading(false);
@@ -264,7 +273,10 @@ export function ClassificacaoTab() {
                 A carregar jogos e pontuações...
               </p>
             ) : (
-              <CompararTab round={detailRound} />
+              <CompararTab
+                round={detailRound}
+                scoringRules={detailScoringRules}
+              />
             )}
           </div>
         </div>

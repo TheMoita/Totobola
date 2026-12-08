@@ -186,7 +186,7 @@ describe("Round generator, windows & idempotency", () => {
       expect(draw5.matches[4].isExactScore).toBe(true);
     }
 
-    // N = 18 -> caps at 15 matches, maxDuplas = 2
+    // N = 18 (League Phase) -> caps at 15 matches, maxDuplas = 2, balanced 5/5/5 across UCL/UEL/UECL
     const candidates18: CandidateMatch[] = Array.from({ length: 18 }, (_, i) =>
       makeCandidate(
         `eu-${i + 1}`,
@@ -206,6 +206,18 @@ describe("Round generator, windows & idempotency", () => {
       expect(draw18.totalMatches).toBe(15);
       expect(draw18.count1x2).toBe(14);
       expect(draw18.maxDuplas).toBe(2);
+      const countByComp = draw18.matches.reduce<Record<string, number>>(
+        (acc, m) => {
+          acc[m.leagueSlug] = (acc[m.leagueSlug] ?? 0) + 1;
+          return acc;
+        },
+        {}
+      );
+      expect(countByComp).toEqual({
+        "uefa.champions": 5,
+        "uefa.europa": 5,
+        "uefa.europa.conf": 5,
+      });
     }
   });
 

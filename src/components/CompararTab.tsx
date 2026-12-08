@@ -1,7 +1,11 @@
 "use client";
 
 import { Lock } from "lucide-react";
-import { getOutcome1X2 } from "@/lib/domain/scoring";
+import {
+  DEFAULT_SCORING_RULES,
+  getOutcome1X2,
+  type ScoringRulesConfig,
+} from "@/lib/domain/scoring";
 import type {
   SerializedComparisonPrediction,
   SerializedMatch,
@@ -12,6 +16,7 @@ import { TeamLogo } from "./TeamLogo";
 
 interface CompararTabProps {
   round: SerializedRoundPayload | null;
+  scoringRules?: ScoringRulesConfig;
 }
 
 function formatPickLabel(
@@ -30,10 +35,13 @@ function formatPickLabel(
   return parts.length > 0 ? parts.join("") : "—";
 }
 
+type PickStatus = "exact_hit" | "fallback_hit" | "hit" | "miss" | "pending";
+
 function getPickStatus(
   match: SerializedMatch,
-  item: SerializedPredictionItem | undefined
-): "hit" | "miss" | "pending" {
+  item: SerializedPredictionItem | undefined,
+  scoringRules: ScoringRulesConfig
+): PickStatus {
   if (
     match.status !== "FINISHED" ||
     match.homeScore90 === null ||
@@ -42,14 +50,28 @@ function getPickStatus(
     return "pending";
   }
   if (!item) return "miss";
-  if (item.pointsEarned > 0) return "hit";
 
   if (match.isExactScore) {
-    return item.exactHome === match.homeScore90 &&
+    if (
+      item.exactHome === match.homeScore90 &&
       item.exactAway === match.awayScore90
-      ? "hit"
-      : "miss";
+    ) {
+      return "exact_hit";
+    }
+    if (
+      item.exactHome !== null &&
+      item.exactAway !== null &&
+      scoringRules.exactMatchOutcomeFallback &&
+      getOutcome1X2(item.exactHome, item.exactAway) ===
+        getOutcome1X2(match.homeScore90, match.awayScore90)
+    ) {
+      return "fallback_hit";
+    }
+    return "miss";
   }
+
+  if (item.pointsEarned > 0) return "hit";
+
   const outcome = getOutcome1X2(match.homeScore90, match.awayScore90);
   const hit =
     (outcome === "1" && item.pick1) ||
@@ -58,7 +80,10 @@ function getPickStatus(
   return hit ? "hit" : "miss";
 }
 
-export function CompararTab({ round }: CompararTabProps) {
+export function CompararTab({
+  round,
+  scoringRules = DEFAULT_SCORING_RULES,
+}: CompararTabProps) {
   if (!round) {
     return (
       <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center shadow-xs">
@@ -225,13 +250,16 @@ export function CompararTab({ round }: CompararTabProps) {
               {players.map((player) => {
                 const item = itemMaps.get(player.userId)?.get(match.id);
                 const label = formatPickLabel(match, item);
-                const status = getPickStatus(match, item);
+                const status = getPickStatus(match, item, scoringRules);
 
                 let boxClass =
                   "border-[#E5E7EB] bg-[#F9FAFB] text-[#111827]";
-                if (status === "hit") {
+                if (status === "hit" || status === "exact_hit") {
                   boxClass =
                     "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]";
+                } else if (status === "fallback_hit") {
+                  boxClass =
+                    "border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1]";
                 } else if (status === "miss") {
                   boxClass =
                     "border-[#FECACA] bg-[#FEE2E2]/70 text-[#991B1B]";
@@ -253,6 +281,10 @@ export function CompararTab({ round }: CompararTabProps) {
                           </span>{" "}
                           <span aria-hidden="true">✕</span>
                         </>
+                      ) : status === "exact_hit" ? (
+                        `${label} (+${scoringRules.pointsExactScore})`
+                      ) : status === "fallback_hit" ? (
+                        `${label} (+${scoringRules.points1x2} 1X2)`
                       ) : (
                         label
                       )}

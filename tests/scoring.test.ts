@@ -48,7 +48,13 @@ describe("Scoring & Standings", () => {
     expect(scoreMatchPrediction(matchHomeWin, duplaMiss).pointsEarned).toBe(0);
   });
 
-  it("scores exact score (+3) and respects exactMatchOutcomeFallback flag", () => {
+  it("scores exact score (+5 without stacking), outcome fallback (+1), and wrong outcome (0) with default rules", () => {
+    expect(DEFAULT_SCORING_RULES).toEqual({
+      points1x2: 1,
+      pointsExactScore: 5,
+      exactMatchOutcomeFallback: true,
+    });
+
     const match15: ScorableMatch = {
       id: "m15",
       isExactScore: true,
@@ -73,26 +79,48 @@ describe("Scoring & Standings", () => {
       exactHome: 3,
       exactAway: 0,
     };
+    const wrongOutcomeWrongScore: ScorablePredictionItem = {
+      matchId: "m15",
+      pick1: false,
+      pickX: false,
+      pick2: false,
+      exactHome: 1,
+      exactAway: 1,
+    };
 
+    // Exact hit awards +5 only (does not stack +1 outcome)
+    const exactRes = scoreMatchPrediction(match15, exactHit, DEFAULT_SCORING_RULES);
+    expect(exactRes.pointsEarned).toBe(5);
+    expect(exactRes.isExactHit).toBe(true);
+    expect(exactRes.isOutcomeFallbackHit).toBe(false);
+
+    // Right 90' outcome with wrong exact score awards +1 fallback by default
+    const fallbackRes = scoreMatchPrediction(
+      match15,
+      rightOutcomeWrongScore,
+      DEFAULT_SCORING_RULES
+    );
+    expect(fallbackRes.pointsEarned).toBe(1);
+    expect(fallbackRes.isExactHit).toBe(false);
+    expect(fallbackRes.isOutcomeFallbackHit).toBe(true);
+
+    // Wrong outcome awards 0
     expect(
-      scoreMatchPrediction(match15, exactHit, DEFAULT_SCORING_RULES).pointsEarned
-    ).toBe(3);
+      scoreMatchPrediction(
+        match15,
+        wrongOutcomeWrongScore,
+        DEFAULT_SCORING_RULES
+      ).pointsEarned
+    ).toBe(0);
 
+    // When fallback is explicitly disabled, right outcome + wrong score awards 0
     expect(
       scoreMatchPrediction(match15, rightOutcomeWrongScore, {
         points1x2: 1,
-        pointsExactScore: 3,
+        pointsExactScore: 5,
         exactMatchOutcomeFallback: false,
       }).pointsEarned
     ).toBe(0);
-
-    const fallbackRes = scoreMatchPrediction(match15, rightOutcomeWrongScore, {
-      points1x2: 1,
-      pointsExactScore: 3,
-      exactMatchOutcomeFallback: true,
-    });
-    expect(fallbackRes.pointsEarned).toBe(1);
-    expect(fallbackRes.isOutcomeFallbackHit).toBe(true);
   });
 
   it("awards 0 points for POSTPONED, CANCELED, IN_PROGRESS, and SCHEDULED matches", () => {
@@ -130,7 +158,7 @@ describe("Scoring & Standings", () => {
     ];
 
     const slip = scorePredictionSlip(matches, items);
-    expect(slip.totalPoints).toBe(4);
+    expect(slip.totalPoints).toBe(6);
     expect(slip.hits1x2).toBe(1);
     expect(slip.exactHits).toBe(1);
 
