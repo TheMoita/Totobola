@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import { validatePredictionSlip, type PredictionItemInput } from "@/lib/domain/predictions";
 import type { ScoringRulesConfig } from "@/lib/domain/scoring";
 import type { SerializedMatch, SerializedRoundPayload } from "@/lib/services/privacy";
-import { TeamLogo } from "./TeamLogo";
+import { MatchCard } from "./MatchCard";
 
 interface JornadaTabProps {
   round: SerializedRoundPayload | null;
@@ -72,52 +72,6 @@ function buildInitialItems(round: SerializedRoundPayload | null): Record<string,
     }
   }
   return record;
-}
-
-function StatusBadge({
-  match,
-  isDupla,
-}: {
-  match: SerializedMatch;
-  isDupla: boolean;
-}) {
-  if (match.status === "IN_PROGRESS") {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#C8102E]">
-        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C8102E]" />
-        Em Direto
-      </span>
-    );
-  }
-  if (match.status === "POSTPONED") {
-    return (
-      <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B45309]">
-        Adiado
-      </span>
-    );
-  }
-  if (match.status === "CANCELED") {
-    return (
-      <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#B45309]">
-        Cancelado
-      </span>
-    );
-  }
-  if (match.status === "FINISHED") {
-    return (
-      <span className="rounded-full bg-[#F3F4F6] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#4B5563]">
-        Final 90&apos;
-      </span>
-    );
-  }
-  if (isDupla) {
-    return (
-      <span className="rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-[#C8102E]">
-        Dupla
-      </span>
-    );
-  }
-  return null;
 }
 
 export function JornadaTab({
@@ -475,100 +429,17 @@ export function JornadaTab({
           exactHome: null,
           exactAway: null,
         };
-        const selectedCount =
-          Number(item.pick1) + Number(item.pickX) + Number(item.pick2);
-        const isDupla = selectedCount === 2;
-        const showScore =
-          match.status === "IN_PROGRESS" || match.status === "FINISHED";
-        const earned = myPointsByMatch.get(match.id) ?? 0;
-
         return (
-          <article
+          <MatchCard
             key={match.id}
-            className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-2 text-[11px] text-[#6B7280]">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="tabular-nums font-bold text-[#111827]">
-                  #{match.slotNumber}
-                </span>
-                <span className="truncate font-medium">{match.leagueName}</span>
-                <span>•</span>
-                <span className="shrink-0 tabular-nums">
-                  {formatLocalKickoff(match.kickoffUtc)}
-                </span>
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                {match.status === "FINISHED" && isLocked && (
-                  <span
-                    className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      earned > 0
-                        ? "bg-[#DCFCE7] text-[#15803D]"
-                        : "bg-[#F3F4F6] text-[#6B7280]"
-                    }`}
-                  >
-                    +{earned} pt
-                  </span>
-                )}
-                <StatusBadge match={match} isDupla={isDupla} />
-              </div>
-            </div>
-
-            <div className="mt-2.5 space-y-1.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <TeamLogo src={match.homeLogo} teamName={match.homeTeam} />
-                  <span className="truncate text-sm font-semibold text-[#111827]">
-                    {match.homeTeam}
-                  </span>
-                </div>
-                {showScore && (
-                  <span className="tabular-nums shrink-0 text-base font-extrabold text-[#111827]">
-                    {match.homeScore90 ?? 0}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  <TeamLogo src={match.awayLogo} teamName={match.awayTeam} />
-                  <span className="truncate text-sm font-semibold text-[#111827]">
-                    {match.awayTeam}
-                  </span>
-                </div>
-                {showScore && (
-                  <span className="tabular-nums shrink-0 text-base font-extrabold text-[#111827]">
-                    {match.awayScore90 ?? 0}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Betano-style 1 X 2 odds buttons */}
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {(
-                [
-                  { key: "1", label: "1", active: item.pick1 },
-                  { key: "X", label: "X", active: item.pickX },
-                  { key: "2", label: "2", active: item.pick2 },
-                ] as const
-              ).map((btn) => (
-                <button
-                  key={btn.key}
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => togglePick(match, btn.key)}
-                  aria-pressed={btn.active}
-                  className={`flex h-11 items-center justify-center rounded-lg border text-sm font-bold transition ${
-                    btn.active
-                      ? "border-[#C8102E] bg-[#C8102E] text-white shadow-xs"
-                      : "border-[#E5E7EB] bg-[#F3F4F6] text-[#111827] hover:bg-[#E5E7EB]"
-                  } ${isLocked ? "cursor-default opacity-90" : "active:scale-[0.98]"}`}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-          </article>
+            match={match}
+            item={item}
+            isLocked={isLocked}
+            scoringRules={scoringRules}
+            earnedPoints={myPointsByMatch.get(match.id) ?? 0}
+            onTogglePick={togglePick}
+            onUpdateExactScore={updateExactScore}
+          />
         );
       })}
 
@@ -582,155 +453,17 @@ export function JornadaTab({
           exactHome: 0,
           exactAway: 0,
         };
-        const showScore =
-          match.status === "IN_PROGRESS" || match.status === "FINISHED";
-        const earned = myPointsByMatch.get(match.id) ?? 0;
-
         return (
-          <article
+          <MatchCard
             key={match.id}
-            className="overflow-hidden rounded-2xl border border-[#E5E7EB] border-l-4 border-l-[#C8102E] bg-white p-3.5 shadow-xs"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#C8102E]">
-                {match.slotNumber}.º JOGO • RESULTADO EXATO (+
-                {scoringRules.pointsExactScore} PTS
-                {scoringRules.exactMatchOutcomeFallback
-                  ? ` • +${scoringRules.points1x2} DESFECHO`
-                  : ""}
-                )
-              </span>
-              {match.status === "FINISHED" && isLocked ? (
-                <span
-                  className={`tabular-nums rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                    earned >= scoringRules.pointsExactScore
-                      ? "bg-[#DCFCE7] text-[#15803D]"
-                      : earned > 0
-                        ? "bg-[#E0F2FE] text-[#0369A1]"
-                        : "bg-[#F3F4F6] text-[#6B7280]"
-                  }`}
-                >
-                  {earned >= scoringRules.pointsExactScore
-                    ? `+${earned} pts`
-                    : earned > 0
-                      ? `+${earned} pt desfecho`
-                      : "+0 pts"}
-                </span>
-              ) : (
-                <StatusBadge match={match} isDupla={false} />
-              )}
-            </div>
-
-            <p className="mt-1 text-[11px] text-[#6B7280]">
-              {match.leagueName} • {formatLocalKickoff(match.kickoffUtc)}
-            </p>
-
-            <div className="mt-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-              {/* Home */}
-              <div className="flex min-w-0 flex-col items-center text-center">
-                <TeamLogo src={match.homeLogo} teamName={match.homeTeam} />
-                <span className="mt-1 w-full truncate text-xs font-bold text-[#111827]">
-                  {match.homeTeam}
-                </span>
-                {showScore && (
-                  <span className="tabular-nums mt-0.5 text-xs font-semibold text-[#6B7280]">
-                    Real: {match.homeScore90 ?? 0}
-                  </span>
-                )}
-              </div>
-
-              <span className="text-xs font-bold text-[#9CA3AF]">VS</span>
-
-              {/* Away */}
-              <div className="flex min-w-0 flex-col items-center text-center">
-                <TeamLogo src={match.awayLogo} teamName={match.awayTeam} />
-                <span className="mt-1 w-full truncate text-xs font-bold text-[#111827]">
-                  {match.awayTeam}
-                </span>
-                {showScore && (
-                  <span className="tabular-nums mt-0.5 text-xs font-semibold text-[#6B7280]">
-                    Real: {match.awayScore90 ?? 0}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {/* Tactile Steppers */}
-            <div className="mt-3.5 grid grid-cols-2 gap-3">
-              {(
-                [
-                  {
-                    side: "home",
-                    label: "Casa",
-                    value: item.exactHome ?? 0,
-                  },
-                  {
-                    side: "away",
-                    label: "Fora",
-                    value: item.exactAway ?? 0,
-                  },
-                ] as const
-              ).map((sideObj) => (
-                <div
-                  key={sideObj.side}
-                  className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-2"
-                >
-                  <span className="block text-center text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
-                    {sideObj.label}
-                  </span>
-                  <div className="mt-1.5 flex items-center justify-between gap-1">
-                    <button
-                      type="button"
-                      disabled={isLocked || sideObj.value <= 0}
-                      onClick={() =>
-                        updateExactScore(
-                          match,
-                          sideObj.side,
-                          sideObj.value - 1
-                        )
-                      }
-                      aria-label={`Diminuir golos ${sideObj.label}`}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-lg font-bold text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={99}
-                      disabled={isLocked}
-                      value={sideObj.value}
-                      onChange={(e) => {
-                        const n = Number.parseInt(e.target.value, 10);
-                        updateExactScore(
-                          match,
-                          sideObj.side,
-                          Number.isNaN(n) ? 0 : n
-                        );
-                      }}
-                      className="tabular-nums w-12 bg-transparent text-center text-base font-extrabold text-[#111827] focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={isLocked || sideObj.value >= 99}
-                      onClick={() =>
-                        updateExactScore(
-                          match,
-                          sideObj.side,
-                          sideObj.value + 1
-                        )
-                      }
-                      aria-label={`Aumentar golos ${sideObj.label}`}
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-lg font-bold text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </article>
+            match={match}
+            item={item}
+            isLocked={isLocked}
+            scoringRules={scoringRules}
+            earnedPoints={myPointsByMatch.get(match.id) ?? 0}
+            onTogglePick={togglePick}
+            onUpdateExactScore={updateExactScore}
+          />
         );
       })}
 

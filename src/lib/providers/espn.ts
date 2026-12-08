@@ -33,6 +33,7 @@ const EspnTeamSchema = z.object({
   shortDisplayName: z.string().optional(),
   abbreviation: z.string().optional(),
   logo: z.string().optional(),
+  logos: z.array(z.object({ href: z.string().optional() })).optional(),
 });
 
 const EspnCompetitorSchema = z.object({
@@ -429,8 +430,8 @@ function normalizeEspnEvent(
       home.team.shortDisplayName ?? home.team.displayName ?? "Equipa Casa",
     awayTeam:
       away.team.shortDisplayName ?? away.team.displayName ?? "Equipa Fora",
-    homeLogo: home.team.logo ?? null,
-    awayLogo: away.team.logo ?? null,
+    homeLogo: home.team.logo ?? home.team.logos?.[0]?.href ?? null,
+    awayLogo: away.team.logo ?? away.team.logos?.[0]?.href ?? null,
     kickoffUtc: kickoffDate,
     status,
     homeScore90,
