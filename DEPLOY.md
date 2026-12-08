@@ -1,6 +1,6 @@
-# Guia de Deploy (Custo 0 €) — Totobola dos Amigos
+# Guia de Deploy (Custo 0 €) — Totobola
 
-Este guia cobre a colocação em produção da app **Totobola dos Amigos** usando exclusivamente planos gratuitos: **Neon** (PostgreSQL), **Vercel** (Next.js + PWA) e **cron-job.org** (agendamento HTTP).
+Este guia cobre a colocação em produção da app **Totobola** usando exclusivamente planos gratuitos: **Neon** (PostgreSQL), **Vercel** (Next.js + PWA) e **cron-job.org** (agendamento HTTP).
 
 ---
 
@@ -109,7 +109,7 @@ curl -s -H "Authorization: Bearer <CRON_SECRET>" \
 
 ## 5. Instalar como App no Telemóvel (PWA)
 
-Envia estas instruções aos teus amigos para instalarem o **Totobola dos Amigos** no ecrã inicial (sem barra do browser e com aspeto de app nativa):
+Envia estas instruções aos teus amigos para instalarem o **Totobola** no ecrã inicial (sem barra do browser e com aspeto de app nativa):
 
 ### iPhone (iOS 16.4+ — tem de ser no Safari e instalada no ecrã principal)
 1. Abrir `https://<DOMINIO>` no **Safari** (não usar Chrome nem browser dentro do WhatsApp).

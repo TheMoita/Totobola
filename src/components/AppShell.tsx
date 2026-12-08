@@ -136,12 +136,17 @@ export function AppShell({ user }: AppShellProps) {
       <header className="sticky top-0 z-40 bg-[#C8102E] text-white shadow-sm safe-top">
         <div className="mx-auto flex h-13 max-w-md items-center justify-between px-3.5">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/15 text-xs font-extrabold tracking-tight">
-              1X2
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/icons/icon-192.png"
+              alt="Totobola"
+              width={32}
+              height={32}
+              className="h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-white/25"
+            />
             <div className="min-w-0">
               <h1 className="truncate text-sm font-extrabold tracking-tight">
-                Totobola dos Amigos
+                Totobola
               </h1>
               <p className="truncate text-[11px] text-white/80">
                 {user.displayName}

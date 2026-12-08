@@ -41,13 +41,16 @@ export default function LoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center bg-[#F4F5F7] px-4 py-8 safe-top safe-bottom">
       <div className="overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm">
-        <div className="bg-[#C8102E] px-6 py-5 text-center text-white">
-          <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-xl bg-white/15 text-base font-extrabold tracking-tight text-white">
-            1X2
-          </div>
-          <h1 className="text-xl font-bold tracking-tight">
-            Totobola dos Amigos
-          </h1>
+        <div className="bg-[#C8102E] px-6 py-6 text-center text-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/icons/icon-192.png"
+            alt="Totobola"
+            width={80}
+            height={80}
+            className="mx-auto mb-3 h-20 w-20 rounded-2xl object-cover shadow-md ring-2 ring-white/25"
+          />
+          <h1 className="text-xl font-bold tracking-tight">Totobola</h1>
           <p className="mt-1 text-xs text-white/85">
             Entra na tua conta para preencher o boletim
           </p>

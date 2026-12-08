@@ -21,7 +21,7 @@ export async function POST() {
     }
 
     const result = await sendPushToUser(user.id, {
-      title: "Totobola dos Amigos • Teste",
+      title: "Totobola • Teste",
       body: `Olá ${user.displayName}! As notificações estão a funcionar neste dispositivo.`,
       url: "/",
       tag: `test-push-${user.id}`,

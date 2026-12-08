@@ -1,4 +1,4 @@
-const CACHE_NAME = "totobola-shell-v3";
+const CACHE_NAME = "totobola-shell-v4";
 const SHELL_ASSETS = [
   "/manifest.json",
   "/apple-touch-icon.png",
@@ -59,7 +59,7 @@ self.addEventListener("fetch", (event) => {
 
 self.addEventListener("push", (event) => {
   let payload = {
-    title: "Totobola dos Amigos",
+    title: "Totobola",
     body: "Tens uma atualização no campeonato.",
     url: "/",
     tag: "totobola-notification",

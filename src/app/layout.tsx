@@ -3,7 +3,7 @@ import { PwaRegister } from "@/components/PwaRegister";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Totobola dos Amigos",
+  title: "Totobola",
   description:
     "Campeonato privado de Totobola entre amigos — Ligas e Competições Europeias",
   manifest: "/manifest.json",
