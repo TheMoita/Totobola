@@ -1,9 +1,10 @@
-const CACHE_NAME = "totobola-shell-v5";
+const CACHE_NAME = "totobola-shell-v6";
 const SHELL_ASSETS = [
   "/manifest.json",
   "/apple-touch-icon.png",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/badge-96.png",
 ];
 
 self.addEventListener("install", (event) => {
@@ -93,7 +94,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(payload.title, {
       body: payload.body,
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       tag: payload.tag,
       data: { url: payload.url },
     })
