@@ -145,66 +145,6 @@ export async function sendSinglePush(
   }
 }
 
-export async function sendPushToUser(
-  userId: string,
-  payload: PushNotificationPayload
-): Promise<{
-  sentCount: number;
-  failedCount: number;
-  expiredCount: number;
-  totalDevices: number;
-}> {
-  const db = getDb();
-  const subs = await db
-    .select()
-    .from(pushSubscriptions)
-    .where(eq(pushSubscriptions.userId, userId));
-
-  if (subs.length === 0) {
-    return {
-      sentCount: 0,
-      failedCount: 0,
-      expiredCount: 0,
-      totalDevices: 0,
-    };
-  }
-
-  const settled = await Promise.allSettled(
-    subs.map((sub) =>
-      sendSinglePush(
-        {
-          endpoint: sub.endpoint,
-          p256dh: sub.p256dh,
-          auth: sub.auth,
-        },
-        payload
-      )
-    )
-  );
-
-  let sentCount = 0;
-  let failedCount = 0;
-  let expiredCount = 0;
-
-  for (const outcome of settled) {
-    if (outcome.status === "fulfilled" && outcome.value.ok) {
-      sentCount += 1;
-    } else {
-      failedCount += 1;
-      if (outcome.status === "fulfilled" && outcome.value.expired) {
-        expiredCount += 1;
-      }
-    }
-  }
-
-  return {
-    sentCount,
-    failedCount,
-    expiredCount,
-    totalDevices: subs.length,
-  };
-}
-
 export async function processPendingRoundReminders(
   nowUtc: Date = new Date()
 ): Promise<{

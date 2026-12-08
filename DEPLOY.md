@@ -116,11 +116,11 @@ Envia estas instruções aos teus amigos para instalarem o **Totobola** no ecrã
 2. Tocar no botão **Partilhar** (quadrado com seta para cima na barra inferior).
 3. Deslizar para baixo e escolher **Adicionar ao ecrã principal** (*Add to Home Screen*).
 4. Confirmar o nome **Totobola** e tocar em **Adicionar**.
-5. **Ativar notificações push:** Abrir a app **a partir do ícone no ecrã principal** (obrigatório no iOS), tocar no ícone de **sino** no topo direito, escolher **Ativar Notificações** e validar com **Enviar Teste**.
+5. **Ativar notificações push:** Abrir a app **a partir do ícone no ecrã principal** (obrigatório no iOS), tocar no ícone de **sino** no topo direito, escolher **Ativar Notificações**.
 
 ### Android (Google Chrome)
 1. Abrir `https://<DOMINIO>` no **Google Chrome**.
 2. Tocar no menu **⋮** no canto superior direito (ou no banner automático de instalação).
 3. Escolher **Instalar aplicação** / **Adicionar ao ecrã principal**.
 4. Confirmar **Instalar** — o ícone vermelho `1X2` fica disponível junto às restantes apps.
-5. **Ativar notificações push:** Tocar no ícone de **sino** no topo direito da app, escolher **Ativar Notificações** e validar com **Enviar Teste**.
+5. **Ativar notificações push:** Tocar no ícone de **sino** no topo direito da app, escolher **Ativar Notificações**.

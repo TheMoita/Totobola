@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, BellOff, BellRing, Send, Smartphone, X } from "lucide-react";
+import { Bell, BellOff, BellRing, Smartphone, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
@@ -190,29 +190,6 @@ export function PushNotificationsControl() {
     }
   }
 
-  async function handleTest() {
-    setBusy(true);
-    setFeedback(null);
-    try {
-      const res = await fetch("/api/push/test", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error ?? "Erro ao enviar notificação de teste.");
-      }
-      setFeedback({
-        type: "ok",
-        text: `Notificação de teste enviada para ${data.sentCount} dispositivo(s)!`,
-      });
-    } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Erro ao enviar teste.",
-      });
-    } finally {
-      setBusy(false);
-    }
-  }
-
   async function handleDisable() {
     setBusy(true);
     setFeedback(null);
@@ -355,26 +332,15 @@ export function PushNotificationsControl() {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleTest}
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#C8102E] px-3 text-xs font-bold text-white transition hover:bg-[#A30D24] disabled:opacity-60"
-                    >
-                      <Send className="h-3.5 w-3.5" />
-                      {busy ? "A enviar..." : "Enviar Teste"}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={handleDisable}
-                      className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs font-bold text-[#4B5563] transition hover:bg-[#F3F4F6] disabled:opacity-60"
-                    >
-                      <BellOff className="h-3.5 w-3.5" />
-                      Desativar
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={handleDisable}
+                    className="flex h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-3 text-xs font-bold text-[#4B5563] transition hover:bg-[#F3F4F6] disabled:opacity-60"
+                  >
+                    <BellOff className="h-3.5 w-3.5" />
+                    {busy ? "A desativar..." : "Desativar"}
+                  </button>
                 </div>
               ) : (
                 <button
