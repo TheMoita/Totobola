@@ -5,6 +5,7 @@ import {
 } from "@/lib/cron-auth";
 import { syncResultsFromEspn } from "@/lib/services/round-service";
 
+export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function handleRequest(request: Request) {
@@ -32,6 +33,8 @@ async function handleRequest(request: Request) {
           updatedMatches: result.updatedMatches,
           affectedRounds: result.affectedRounds,
           lockedRounds: result.lockedRounds,
+          remindersSent: result.remindersSent,
+          remindersSkipped: result.remindersSkipped,
           errors: result.errors,
           durationMs,
         },
@@ -47,6 +50,8 @@ async function handleRequest(request: Request) {
         updatedMatches: result.updatedMatches,
         affectedRounds: result.affectedRounds,
         lockedRounds: result.lockedRounds,
+        remindersSent: result.remindersSent,
+        remindersSkipped: result.remindersSkipped,
         errors: result.errors,
         durationMs,
       },

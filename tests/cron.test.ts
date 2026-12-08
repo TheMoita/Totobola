@@ -153,6 +153,8 @@ describe("Cron auth, routes & Smart Polling", () => {
       updatedMatches: 0,
       affectedRounds: 0,
       lockedRounds: 1,
+      remindersSent: 1,
+      remindersSkipped: false,
       espnFailed: true,
       errors: ["eng.1: HTTP 503"],
     });
@@ -168,6 +170,7 @@ describe("Cron auth, routes & Smart Polling", () => {
       ok: false,
       warning: "espn_error",
       lockedRounds: 1,
+      remindersSent: 1,
     });
 
     mockSyncResults.mockRejectedValueOnce(new Error("Neon connection lost"));
@@ -190,6 +193,8 @@ describe("Cron auth, routes & Smart Polling", () => {
       updatedMatches: 0,
       affectedRounds: 0,
       lockedRounds: 0,
+      remindersSent: 2,
+      remindersSkipped: false,
       espnFailed: false,
       errors: [],
     });
@@ -206,6 +211,8 @@ describe("Cron auth, routes & Smart Polling", () => {
       ok: true,
       skipped: true,
       updatedMatches: 0,
+      remindersSent: 2,
+      remindersSkipped: false,
     });
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();

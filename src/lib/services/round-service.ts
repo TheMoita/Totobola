@@ -23,6 +23,7 @@ import {
   formatEspnDate,
   type NormalizedEspnMatch,
 } from "@/lib/providers/espn";
+import { processPendingRoundReminders } from "@/lib/notifications/web-push";
 import { recalculateRoundScores } from "./scoring-service";
 
 const MANUAL_SYNC_COOLDOWN_SECONDS = 120;
@@ -332,6 +333,8 @@ export async function syncResultsFromEspn(options?: {
   updatedMatches: number;
   affectedRounds: number;
   lockedRounds: number;
+  remindersSent: number;
+  remindersSkipped: boolean;
   espnFailed: boolean;
   errors: string[];
 }> {
@@ -352,6 +355,8 @@ export async function syncResultsFromEspn(options?: {
       updatedMatches: 0,
       affectedRounds: 0,
       lockedRounds: 0,
+      remindersSent: 0,
+      remindersSkipped: true,
       espnFailed: false,
       errors: [],
     };
@@ -366,6 +371,33 @@ export async function syncResultsFromEspn(options?: {
         .set({ status: "LOCKED" })
         .where(eq(rounds.id, round.id));
       lockedRounds += 1;
+    }
+  }
+
+  // Step 0.5: Send 2h-before-lock Web Push reminders (non-blocking)
+  let remindersSent = 0;
+  let remindersSkipped = !smartPollingOnly;
+  const reminderErrors: string[] = [];
+  if (smartPollingOnly) {
+    try {
+      const reminderResult = await processPendingRoundReminders(nowUtc);
+      remindersSent = reminderResult.remindersSent;
+      remindersSkipped = reminderResult.remindersSkipped;
+      reminderErrors.push(...reminderResult.errors);
+    } catch (remErr) {
+      const msg =
+        remErr instanceof Error
+          ? remErr.message
+          : "Erro inesperado ao enviar lembretes push.";
+      reminderErrors.push(msg);
+      await db
+        .insert(syncLogs)
+        .values({
+          jobName: "cron-push-reminders",
+          status: "warning",
+          details: msg,
+        })
+        .catch(() => undefined);
     }
   }
 
@@ -403,8 +435,10 @@ export async function syncResultsFromEspn(options?: {
       updatedMatches: 0,
       affectedRounds: 0,
       lockedRounds,
+      remindersSent,
+      remindersSkipped,
       espnFailed: false,
-      errors: [],
+      errors: reminderErrors,
     };
   }
 
@@ -509,8 +543,10 @@ export async function syncResultsFromEspn(options?: {
     updatedMatches,
     affectedRounds: affectedRoundIds.size,
     lockedRounds,
+    remindersSent,
+    remindersSkipped,
     espnFailed,
-    errors,
+    errors: [...errors, ...reminderErrors],
   };
 }
 

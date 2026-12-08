@@ -29,16 +29,19 @@ Este guia cobre a colocação em produção da app **Totobola dos Amigos** usand
 ## 2. Hosting — Vercel (Plano Hobby Gratuito)
 
 1. Faz push deste repositório para o GitHub (repositório privado ou público).
-2. Gera os dois segredos aleatórios no terminal:
+2. Gera os segredos aleatórios e o par de chaves **VAPID** (para notificações Web Push gratuitas) no terminal:
    ```bash
    # Segredo para assinar os cookies JWT de sessão:
    openssl rand -hex 32
 
    # Segredo para proteger /api/cron/*:
    openssl rand -hex 32
+
+   # Par de chaves VAPID (Public Key + Private Key) para notificações Push:
+   npm run push:generate-vapid
    ```
 3. Em [vercel.com](https://vercel.com), importa o repositório GitHub (**Framework Preset: Next.js**).
-4. Em **Settings → Environment Variables**, adiciona as **5 variáveis obrigatórias** (para Production e Preview):
+4. Em **Settings → Environment Variables**, adiciona as variáveis obrigatórias (para Production e Preview):
 
 | Variável | Descrição / Exemplo |
 | :--- | :--- |
@@ -47,6 +50,9 @@ Este guia cobre a colocação em produção da app **Totobola dos Amigos** usand
 | `INVITE_CODE` | Código secreto partilhado só com os teus 2 amigos (ex.: `TOTOBOLA-2026-TRIO`) |
 | `ADMIN_EMAIL` | O teu email exato de registo (quem se registar com este email recebe `is_admin = true`) |
 | `CRON_SECRET` | Segundo valor gerado com `openssl rand -hex 32` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | `Public Key` gerada por `npm run push:generate-vapid` |
+| `VAPID_PRIVATE_KEY` | `Private Key` gerada por `npm run push:generate-vapid` |
+| `VAPID_SUBJECT` | Email de contacto em formato `mailto:` (ex.: `mailto:admin@exemplo.pt`) |
 
 5. Clica em **Deploy**. No final, anota o domínio final da app (ex.: `https://totobola-amigos.vercel.app`).
 
@@ -105,14 +111,16 @@ curl -s -H "Authorization: Bearer <CRON_SECRET>" \
 
 Envia estas instruções aos teus amigos para instalarem o **Totobola dos Amigos** no ecrã inicial (sem barra do browser e com aspeto de app nativa):
 
-### iPhone (iOS — tem de ser no Safari)
+### iPhone (iOS 16.4+ — tem de ser no Safari e instalada no ecrã principal)
 1. Abrir `https://<DOMINIO>` no **Safari** (não usar Chrome nem browser dentro do WhatsApp).
 2. Tocar no botão **Partilhar** (quadrado com seta para cima na barra inferior).
 3. Deslizar para baixo e escolher **Adicionar ao ecrã principal** (*Add to Home Screen*).
 4. Confirmar o nome **Totobola** e tocar em **Adicionar**.
+5. **Ativar notificações push:** Abrir a app **a partir do ícone no ecrã principal** (obrigatório no iOS), tocar no ícone de **sino** no topo direito, escolher **Ativar Notificações** e validar com **Enviar Teste**.
 
 ### Android (Google Chrome)
 1. Abrir `https://<DOMINIO>` no **Google Chrome**.
 2. Tocar no menu **⋮** no canto superior direito (ou no banner automático de instalação).
 3. Escolher **Instalar aplicação** / **Adicionar ao ecrã principal**.
 4. Confirmar **Instalar** — o ícone vermelho `1X2` fica disponível junto às restantes apps.
+5. **Ativar notificações push:** Tocar no ícone de **sino** no topo direito da app, escolher **Ativar Notificações** e validar com **Enviar Teste**.

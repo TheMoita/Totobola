@@ -168,6 +168,41 @@ export const syncLogs = pgTable("sync_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
+export const pushSubscriptions = pgTable("push_subscriptions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  userAgent: text("user_agent"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const roundReminders = pgTable(
+  "round_reminders",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    roundId: uuid("round_id")
+      .notNull()
+      .references(() => rounds.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reminderType: text("reminder_type").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("round_reminders_round_user_type_idx").on(
+      table.roundId,
+      table.userId,
+      table.reminderType
+    ),
+  ]
+);
+
 export type User = typeof users.$inferSelect;
 export type Season = typeof seasons.$inferSelect;
 export type LeagueConfig = typeof leaguesConfig.$inferSelect;
@@ -177,3 +212,5 @@ export type Match = typeof matches.$inferSelect;
 export type Prediction = typeof predictions.$inferSelect;
 export type PredictionItem = typeof predictionItems.$inferSelect;
 export type SyncLog = typeof syncLogs.$inferSelect;
+export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
+export type RoundReminderRow = typeof roundReminders.$inferSelect;

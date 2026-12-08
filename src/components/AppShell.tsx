@@ -18,6 +18,7 @@ import { AdminTab } from "./AdminTab";
 import { ClassificacaoTab } from "./ClassificacaoTab";
 import { CompararTab } from "./CompararTab";
 import { JornadaTab } from "./JornadaTab";
+import { PushNotificationsControl } from "./PushNotificationsControl";
 
 type NavTab = "JORNADA" | "COMPARAR" | "CLASSIFICACAO" | "ADMIN";
 
@@ -149,16 +150,19 @@ export function AppShell({ user }: AppShellProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleLogout}
-            disabled={loggingOut}
-            aria-label="Terminar sessão"
-            className="flex h-8 shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-[11px] font-bold text-white transition hover:bg-white/25 disabled:opacity-60"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            <span>Sair</span>
-          </button>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <PushNotificationsControl />
+            <button
+              type="button"
+              onClick={handleLogout}
+              disabled={loggingOut}
+              aria-label="Terminar sessão"
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg bg-white/15 px-2.5 text-[11px] font-bold text-white transition hover:bg-white/25 disabled:opacity-60"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span>Sair</span>
+            </button>
+          </div>
         </div>
 
         {/* Clean White Competition Tabs below header when European round active */}
