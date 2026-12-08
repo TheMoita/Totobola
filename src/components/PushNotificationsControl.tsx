@@ -2,6 +2,7 @@
 
 import { Bell, BellOff, BellRing, Send, Smartphone, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 interface PushStatusResponse {
   configured: boolean;
@@ -56,6 +57,7 @@ function detectDeviceContext() {
 }
 
 export function PushNotificationsControl() {
+  const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<PushStatusResponse | null>(null);
   const [hasBrowserSub, setHasBrowserSub] = useState(false);
@@ -95,8 +97,20 @@ export function PushNotificationsControl() {
   }, []);
 
   useEffect(() => {
+    setMounted(true);
     refreshStatus();
   }, [refreshStatus]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [open]);
 
   async function handleEnable() {
     setBusy(true);
@@ -263,10 +277,21 @@ export function PushNotificationsControl() {
         )}
       </button>
 
-      {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/45 p-3 sm:items-center">
-          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white text-[#111827] shadow-xl safe-bottom">
-            <div className="flex items-center justify-between bg-[#C8102E] px-4 py-3 text-white">
+      {mounted &&
+        open &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Alertas de Fecho"
+            onClick={() => setOpen(false)}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="w-full max-w-sm max-h-[85dvh] overflow-y-auto rounded-2xl border border-[#E5E7EB] bg-white text-[#111827] shadow-xl"
+            >
+              <div className="flex items-center justify-between bg-[#C8102E] px-4 py-3 text-white">
               <div className="flex items-center gap-2">
                 <Bell className="h-4 w-4" />
                 <h2 className="text-sm font-extrabold">
@@ -376,8 +401,9 @@ export function PushNotificationsControl() {
               )}
             </div>
           </div>
-        </div>
-      )}
+        </div>,
+          document.body
+        )}
     </>
   );
 }

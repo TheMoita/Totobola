@@ -2,6 +2,7 @@
 
 import { ChevronRight, Trophy, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   DEFAULT_SCORING_RULES,
   type ScoringRulesConfig,
@@ -17,11 +18,27 @@ export function ClassificacaoTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [mounted, setMounted] = useState(false);
   const [detailRound, setDetailRound] =
     useState<SerializedRoundPayload | null>(null);
   const [detailScoringRules, setDetailScoringRules] =
     useState<ScoringRulesConfig>(DEFAULT_SCORING_RULES);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!detailRound && !detailLoading) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setDetailRound(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [detailRound, detailLoading]);
 
   useEffect(() => {
     let active = true;
@@ -250,37 +267,40 @@ export function ClassificacaoTab() {
       </section>
 
       {/* Historical Round Detail Sheet */}
-      {(detailRound || detailLoading) && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-[#F4F5F7]">
-          <div className="flex items-center justify-between bg-[#C8102E] px-4 py-3 text-white safe-top">
-            <h3 className="text-sm font-extrabold">
-              {detailRound
-                ? `${detailRound.category === "DOMESTIC" ? "Ligas" : "Europeias"} • Jornada ${detailRound.roundNumber}`
-                : "A carregar jornada..."}
-            </h3>
-            <button
-              type="button"
-              onClick={() => setDetailRound(null)}
-              aria-label="Fechar detalhe"
-              className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-          <div className="mx-auto w-full max-w-md flex-1 overflow-y-auto px-3 py-3 safe-bottom">
-            {detailLoading ? (
-              <p className="p-6 text-center text-sm text-[#6B7280]">
-                A carregar jogos e pontuações...
-              </p>
-            ) : (
-              <CompararTab
-                round={detailRound}
-                scoringRules={detailScoringRules}
-              />
-            )}
-          </div>
-        </div>
-      )}
+      {mounted &&
+        (detailRound || detailLoading) &&
+        createPortal(
+          <div className="fixed inset-0 z-[100] flex flex-col bg-[#F4F5F7]">
+            <div className="flex items-center justify-between bg-[#C8102E] px-4 py-3 text-white safe-top">
+              <h3 className="text-sm font-extrabold">
+                {detailRound
+                  ? `${detailRound.category === "DOMESTIC" ? "Ligas" : "Europeias"} • Jornada ${detailRound.roundNumber}`
+                  : "A carregar jornada..."}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setDetailRound(null)}
+                aria-label="Fechar detalhe"
+                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white/15 text-white hover:bg-white/25"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mx-auto w-full max-w-md flex-1 overflow-y-auto px-3 py-3 safe-bottom">
+              {detailLoading ? (
+                <p className="p-6 text-center text-sm text-[#6B7280]">
+                  A carregar jogos e pontuações...
+                </p>
+              ) : (
+                <CompararTab
+                  round={detailRound}
+                  scoringRules={detailScoringRules}
+                />
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }
