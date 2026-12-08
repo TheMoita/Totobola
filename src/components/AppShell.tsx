@@ -131,6 +131,11 @@ export function AppShell({ user }: AppShellProps) {
       : []),
   ];
 
+  const activeNavIndex = Math.max(
+    0,
+    navItems.findIndex((item) => item.key === activeTab)
+  );
+
   return (
     <div className="min-h-dvh bg-[#F4F5F7] text-[#111827]">
       {/* Compact Red Sportsbook Header */}
@@ -204,7 +209,7 @@ export function AppShell({ user }: AppShellProps) {
       </header>
 
       {/* Main Content Area */}
-      <main className="mx-auto w-full max-w-md px-3 pt-3 pb-[calc(4.5rem+env(safe-area-inset-bottom,0px))]">
+      <main className="mx-auto w-full max-w-md px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
         <AppUpdateBanner />
 
         {data?.espnAlert.hasError && (
@@ -238,16 +243,25 @@ export function AppShell({ user }: AppShellProps) {
         )}
       </main>
 
-      {/* Fixed Bottom Navigation */}
+      {/* Fixed Floating Capsule Navigation */}
       <nav
         aria-label="Navegação principal"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-[#E5E7EB] bg-white safe-bottom"
+        className="fixed left-3 right-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-40 mx-auto max-w-[420px] rounded-full border border-black/10 bg-white/95 p-1.5 shadow-[0_10px_30px_rgba(0,0,0,0.12)] backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-white/85"
       >
         <div
-          className={`mx-auto grid h-16 max-w-md ${
-            navItems.length === 4 ? "grid-cols-4" : "grid-cols-3"
-          }`}
+          className="relative grid h-12"
+          style={{
+            gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))`,
+          }}
         >
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-[#C8102E] shadow-xs transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+            style={{
+              width: `${100 / navItems.length}%`,
+              transform: `translate3d(${activeNavIndex * 100}%, 0, 0)`,
+            }}
+          />
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.key;
@@ -255,15 +269,21 @@ export function AppShell({ user }: AppShellProps) {
               <button
                 key={item.key}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => setActiveTab(item.key)}
-                className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition ${
+                className={`relative z-10 flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-[color,transform] duration-200 active:scale-95 motion-reduce:transition-none motion-reduce:active:scale-100 ${
                   active
-                    ? "text-[#C8102E]"
-                    : "text-[#6B7280] hover:text-[#111827]"
+                    ? "text-white"
+                    : "text-neutral-600 hover:text-neutral-900"
                 }`}
               >
-                <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
-                <span className="truncate">{item.label}</span>
+                <Icon
+                  className="h-[18px] w-[18px] shrink-0"
+                  strokeWidth={active ? 2.3 : 1.9}
+                />
+                <span className="text-[10px] font-medium whitespace-nowrap leading-none">
+                  {item.label}
+                </span>
               </button>
             );
           })}
