@@ -316,9 +316,7 @@ export function JornadaTab({
 
   const regularMatches = round.matches.filter((m) => !m.isExactScore);
   const exactMatches = round.matches.filter((m) => m.isExactScore);
-  const myPointsByMatch = new Map(
-    (round.myPrediction?.items ?? []).map((it) => [it.matchId, it.pointsEarned])
-  );
+  const hasSubmittedPrediction = Boolean(round.myPrediction);
 
   return (
     <div className={isLocked ? "space-y-3 pb-4" : "space-y-3 pb-28"}>
@@ -437,8 +435,8 @@ export function JornadaTab({
             match={match}
             item={item}
             isLocked={isLocked}
+            hasSubmittedPrediction={hasSubmittedPrediction}
             scoringRules={scoringRules}
-            earnedPoints={myPointsByMatch.get(match.id) ?? 0}
             onTogglePick={togglePick}
             onUpdateExactScore={updateExactScore}
             onOpenStats={setStatsMatch}
@@ -462,8 +460,8 @@ export function JornadaTab({
             match={match}
             item={item}
             isLocked={isLocked}
+            hasSubmittedPrediction={hasSubmittedPrediction}
             scoringRules={scoringRules}
-            earnedPoints={myPointsByMatch.get(match.id) ?? 0}
             onTogglePick={togglePick}
             onUpdateExactScore={updateExactScore}
             onOpenStats={setStatsMatch}

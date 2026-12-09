@@ -4,12 +4,14 @@ import { BarChart3 } from "lucide-react";
 import type { ReactNode } from "react";
 import type { PredictionItemInput } from "@/lib/domain/predictions";
 import type { ScoringRulesConfig } from "@/lib/domain/scoring";
+import { resolveMatchCardTone, type MatchCardTone } from "@/lib/match-card-tone";
 import type { SerializedMatch } from "@/lib/services/privacy";
 import { TeamLogo } from "./TeamLogo";
 
 export interface MatchCardFrameProps {
   match: SerializedMatch;
   scoringRules: ScoringRulesConfig;
+  tone?: MatchCardTone;
   headerBadge?: ReactNode;
   onOpenStats?: (match: SerializedMatch) => void;
   children: ReactNode;
@@ -19,8 +21,8 @@ interface MatchCardProps {
   match: SerializedMatch;
   item: PredictionItemInput;
   isLocked: boolean;
+  hasSubmittedPrediction: boolean;
   scoringRules: ScoringRulesConfig;
-  earnedPoints: number;
   onTogglePick: (match: SerializedMatch, option: "1" | "X" | "2") => void;
   onUpdateExactScore: (
     match: SerializedMatch,
@@ -29,6 +31,41 @@ interface MatchCardProps {
   ) => void;
   onOpenStats?: (match: SerializedMatch) => void;
 }
+
+const FRAME_STYLES_BY_TONE: Record<
+  MatchCardTone,
+  {
+    card: string;
+    divider: string;
+    slotBadge: string;
+    kickoffPill: string;
+  }
+> = {
+  neutral: {
+    card: "border-black/5 bg-white",
+    divider: "border-neutral-100",
+    slotBadge: "bg-[#C8102E] text-white",
+    kickoffPill: "bg-neutral-100 text-neutral-600",
+  },
+  hit: {
+    card: "border-[#86EFAC] bg-[#F0FDF4]",
+    divider: "border-emerald-200/70",
+    slotBadge: "bg-[#16A34A] text-white",
+    kickoffPill: "border border-emerald-200/60 bg-white/75 text-emerald-800/80",
+  },
+  fallback: {
+    card: "border-[#93C5FD] bg-[#EFF6FF]",
+    divider: "border-blue-200/70",
+    slotBadge: "bg-[#2563EB] text-white",
+    kickoffPill: "border border-blue-200/60 bg-white/75 text-blue-800/80",
+  },
+  miss: {
+    card: "border-[#FECACA] bg-[#FEF2F2]",
+    divider: "border-red-200/70",
+    slotBadge: "bg-[#C8102E] text-white",
+    kickoffPill: "border border-red-200/60 bg-white/75 text-red-900/70",
+  },
+};
 
 function formatCompactKickoff(iso: string): string {
   const date = new Date(iso);
@@ -60,19 +97,25 @@ function getActualOutcome(match: SerializedMatch): "1" | "X" | "2" | null {
 export function MatchCardFrame({
   match,
   scoringRules,
+  tone = "neutral",
   headerBadge,
   onOpenStats,
   children,
 }: MatchCardFrameProps) {
   const showScore =
     match.status === "IN_PROGRESS" || match.status === "FINISHED";
+  const toneStyle = FRAME_STYLES_BY_TONE[tone];
 
   const headerAndMatch = (
     <>
       {/* 1-line Header + Thin Divider */}
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-neutral-100 pb-2.5">
+      <div
+        className={`mb-3 flex items-center justify-between gap-2 border-b pb-2.5 ${toneStyle.divider}`}
+      >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-md bg-[#C8102E] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+          <span
+            className={`shrink-0 rounded-md px-2 py-0.5 text-xs font-bold tabular-nums ${toneStyle.slotBadge}`}
+          >
             {String(match.slotNumber).padStart(2, "0")}
           </span>
           <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
@@ -82,7 +125,9 @@ export function MatchCardFrame({
 
         <div className="flex shrink-0 items-center gap-1.5">
           {headerBadge}
-          <span className="whitespace-nowrap rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tabular-nums text-neutral-600">
+          <span
+            className={`whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase tabular-nums ${toneStyle.kickoffPill}`}
+          >
             {formatCompactKickoff(match.kickoffUtc)}
           </span>
           {onOpenStats && (
@@ -94,8 +139,8 @@ export function MatchCardFrame({
         </div>
       </div>
 
-      {/* Exact-Score Rule Banner */}
-      {match.isExactScore && (
+      {/* Exact-Score Rule Banner (shown on neutral/upcoming or Comparar cards only) */}
+      {match.isExactScore && tone === "neutral" && (
         <div className="mb-3 rounded-xl bg-[#FEF2F2] px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
           RESULTADO EXATO • +{scoringRules.pointsExactScore} PTS
           {scoringRules.exactMatchOutcomeFallback
@@ -161,8 +206,10 @@ export function MatchCardFrame({
 
   return (
     <article
-      className={`rounded-3xl border border-black/5 bg-white p-4 shadow-[0_6px_20px_rgba(0,0,0,0.06)] ${
-        match.isExactScore ? "ring-1 ring-[#C8102E]/25" : ""
+      className={`rounded-3xl border p-4 shadow-[0_6px_20px_rgba(0,0,0,0.06)] ${toneStyle.card} ${
+        match.isExactScore && tone === "neutral"
+          ? "ring-1 ring-[#C8102E]/25"
+          : ""
       }`}
     >
       {onOpenStats ? (
@@ -187,8 +234,8 @@ export function MatchCard({
   match,
   item,
   isLocked,
+  hasSubmittedPrediction,
   scoringRules,
-  earnedPoints,
   onTogglePick,
   onUpdateExactScore,
   onOpenStats,
@@ -197,198 +244,223 @@ export function MatchCard({
     Number(item.pick1) + Number(item.pickX) + Number(item.pick2);
   const isDupla = !match.isExactScore && selectedCount === 2;
   const actualOutcome = getActualOutcome(match);
-  const isFinishedLocked = match.status === "FINISHED" && isLocked;
+  const tone = resolveMatchCardTone({
+    match,
+    item,
+    hasSubmittedPrediction,
+    scoringRules,
+  });
+
+  const duplaBadgeClass =
+    tone === "hit"
+      ? "bg-emerald-100 text-[#15803D]"
+      : tone === "miss"
+        ? "bg-[#FEE2E2] text-[#C8102E]"
+        : "bg-[#FEF2F2] text-[#C8102E]";
+
+  const trackClass =
+    tone === "hit"
+      ? "border border-emerald-200/60 bg-white/70"
+      : tone === "fallback"
+        ? "border border-blue-200/60 bg-white/70"
+        : tone === "miss"
+          ? "border border-red-200/60 bg-white/65"
+          : "bg-[#F1F2F4]";
 
   return (
     <MatchCardFrame
       match={match}
       scoringRules={scoringRules}
+      tone={tone}
       onOpenStats={onOpenStats}
       headerBadge={
         isDupla ? (
-          <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#C8102E]">
+          <span
+            className={`whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide ${duplaBadgeClass}`}
+          >
             DUPLA
           </span>
         ) : undefined
       }
     >
-
       {/* Selector: 1X2 Segmented Capsule (Matches 01-14) or Exact-Score Capsule (Match 15) */}
       {!match.isExactScore ? (
-        <>
-          <div className="grid grid-cols-3 gap-1 rounded-full bg-[#F1F2F4] p-1">
-            {(
-              [
-                { key: "1", label: "1", active: item.pick1 },
-                { key: "X", label: "X", active: item.pickX },
-                { key: "2", label: "2", active: item.pick2 },
-              ] as const
-            ).map((btn) => {
-              let pillClass = isLocked
-                ? "text-neutral-700"
-                : "text-neutral-700 hover:bg-black/5";
+        <div className={`grid grid-cols-3 gap-1 rounded-full p-1 ${trackClass}`}>
+          {(
+            [
+              { key: "1", label: "1", active: item.pick1 },
+              { key: "X", label: "X", active: item.pickX },
+              { key: "2", label: "2", active: item.pick2 },
+            ] as const
+          ).map((btn) => {
+            let pillClass = isLocked
+              ? "text-neutral-600"
+              : "text-neutral-700 hover:bg-black/5";
 
-              if (isFinishedLocked && actualOutcome) {
-                if (btn.active && btn.key === actualOutcome) {
-                  pillClass = "bg-[#15803D] text-white shadow-sm";
-                } else if (btn.active && btn.key !== actualOutcome) {
-                  pillClass = "bg-[#C8102E] text-white shadow-sm";
-                } else if (!btn.active && btn.key === actualOutcome) {
-                  pillClass =
-                    "bg-white text-[#15803D] ring-1 ring-[#15803D]/40";
-                } else {
-                  pillClass = "text-neutral-500";
-                }
+            if (tone === "hit") {
+              if (btn.active && btn.key === actualOutcome) {
+                pillClass = "bg-[#16A34A] text-white shadow-sm";
               } else if (btn.active) {
-                pillClass = "bg-[#C8102E] text-white shadow-sm";
+                pillClass = "bg-emerald-900/10 text-neutral-600";
+              } else {
+                pillClass = "text-neutral-500";
               }
+            } else if (tone === "miss") {
+              if (btn.active) {
+                pillClass = "bg-[#FEE2E2] text-[#C8102E]";
+              } else {
+                pillClass = "text-neutral-400";
+              }
+            } else if (btn.active) {
+              pillClass = "bg-[#C8102E] text-white shadow-sm";
+            }
 
-              return (
-                <button
-                  key={btn.key}
-                  type="button"
-                  disabled={isLocked}
-                  onClick={() => onTogglePick(match, btn.key)}
-                  aria-pressed={btn.active}
-                  className={`flex h-10 items-center justify-center rounded-full text-sm font-bold transition-all ${pillClass} ${
-                    isLocked ? "cursor-default" : "active:scale-[0.97]"
-                  }`}
-                >
-                  {btn.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {isFinishedLocked && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-semibold text-neutral-500">
-                Desfecho:{" "}
-                <strong className="text-neutral-900">
-                  {actualOutcome ?? "—"}
-                </strong>
-              </span>
-              <span
-                className={`tabular-nums rounded-full px-2.5 py-0.5 font-bold ${
-                  earnedPoints > 0
-                    ? "bg-[#DCFCE7] text-[#15803D]"
-                    : "bg-[#FEF2F2] text-[#B91C1C]"
+            return (
+              <button
+                key={btn.key}
+                type="button"
+                disabled={isLocked}
+                onClick={() => onTogglePick(match, btn.key)}
+                aria-pressed={btn.active}
+                className={`flex h-10 items-center justify-center rounded-full text-sm font-bold transition-all ${pillClass} ${
+                  isLocked ? "cursor-default" : "active:scale-[0.97]"
                 }`}
               >
-                {earnedPoints > 0 ? `+${earnedPoints} pt` : "✕ 0 pts"}
-              </span>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-full bg-[#F1F2F4] p-1.5">
-            {(
-              [
-                {
-                  side: "home" as const,
-                  label: "Casa",
-                  value: item.exactHome ?? 0,
-                },
-                {
-                  side: "away" as const,
-                  label: "Fora",
-                  value: item.exactAway ?? 0,
-                },
-              ] as const
-            ).map((sideObj, index) => (
-              <div
-                key={sideObj.side}
-                className="contents"
-              >
-                <div className="flex items-center justify-between gap-1">
-                  <button
-                    type="button"
-                    disabled={isLocked || sideObj.value <= 0}
-                    onClick={() =>
-                      onUpdateExactScore(
-                        match,
-                        sideObj.side,
-                        sideObj.value - 1
-                      )
-                    }
-                    aria-label={`Diminuir golos ${sideObj.label}`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/5 bg-white text-base font-bold text-neutral-900 shadow-xs transition hover:bg-neutral-50 active:scale-[0.96] disabled:cursor-default disabled:opacity-40"
-                  >
-                    −
-                  </button>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={99}
-                    disabled={isLocked}
-                    aria-label={`Golos ${sideObj.label}`}
-                    value={sideObj.value}
-                    onChange={(e) => {
-                      const n = Number.parseInt(e.target.value, 10);
-                      onUpdateExactScore(
-                        match,
-                        sideObj.side,
-                        Number.isNaN(n) ? 0 : n
-                      );
-                    }}
-                    className="tabular-nums w-8 bg-transparent text-center text-base font-extrabold text-neutral-900 [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={isLocked || sideObj.value >= 99}
-                    onClick={() =>
-                      onUpdateExactScore(
-                        match,
-                        sideObj.side,
-                        sideObj.value + 1
-                      )
-                    }
-                    aria-label={`Aumentar golos ${sideObj.label}`}
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/5 bg-white text-base font-bold text-neutral-900 shadow-xs transition hover:bg-neutral-50 active:scale-[0.96] disabled:cursor-default disabled:opacity-40"
-                  >
-                    +
-                  </button>
+                {btn.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : tone !== "neutral" ? (
+        <div
+          className={`grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-full p-1.5 ${trackClass}`}
+        >
+          {(
+            [
+              {
+                side: "home" as const,
+                label: "Casa",
+                value: item.exactHome ?? 0,
+              },
+              {
+                side: "away" as const,
+                label: "Fora",
+                value: item.exactAway ?? 0,
+              },
+            ] as const
+          ).map((sideObj, index) => {
+            const pillClass =
+              tone === "hit"
+                ? "bg-[#16A34A] text-white shadow-sm"
+                : tone === "fallback"
+                  ? "bg-[#2563EB] text-white shadow-sm"
+                  : "bg-[#FEE2E2] text-[#C8102E]";
+
+            const colonClass =
+              tone === "hit"
+                ? "text-emerald-700/60"
+                : tone === "fallback"
+                  ? "text-blue-700/60"
+                  : "text-red-400";
+
+            return (
+              <div key={sideObj.side} className="contents">
+                <div
+                  aria-label={`Golos ${sideObj.label}: ${sideObj.value}`}
+                  className={`flex h-9 items-center justify-center rounded-full text-base font-extrabold tabular-nums ${pillClass}`}
+                >
+                  {sideObj.value}
                 </div>
                 {index === 0 && (
                   <span
                     aria-hidden="true"
-                    className="px-0.5 text-xs font-extrabold text-neutral-400"
+                    className={`px-0.5 text-xs font-extrabold ${colonClass}`}
                   >
                     :
                   </span>
                 )}
               </div>
-            ))}
-          </div>
-
-          {isFinishedLocked && (
-            <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px]">
-              <span className="tabular-nums font-semibold text-neutral-500">
-                Palpite:{" "}
-                <strong className="text-neutral-900">
-                  {item.exactHome ?? 0} - {item.exactAway ?? 0}
-                </strong>
-              </span>
-              <span
-                className={`tabular-nums rounded-full px-2.5 py-0.5 font-bold ${
-                  earnedPoints >= scoringRules.pointsExactScore
-                    ? "bg-[#DCFCE7] text-[#15803D]"
-                    : earnedPoints > 0
-                      ? "bg-[#E0F2FE] text-[#0369A1]"
-                      : "bg-[#FEF2F2] text-[#B91C1C]"
-                }`}
-              >
-                {earnedPoints >= scoringRules.pointsExactScore
-                  ? `+${earnedPoints} pts`
-                  : earnedPoints > 0
-                    ? `+${earnedPoints} pt desfecho`
-                    : "✕ 0 pts"}
-              </span>
+            );
+          })}
+        </div>
+      ) : (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 rounded-full bg-[#F1F2F4] p-1.5">
+          {(
+            [
+              {
+                side: "home" as const,
+                label: "Casa",
+                value: item.exactHome ?? 0,
+              },
+              {
+                side: "away" as const,
+                label: "Fora",
+                value: item.exactAway ?? 0,
+              },
+            ] as const
+          ).map((sideObj, index) => (
+            <div key={sideObj.side} className="contents">
+              <div className="flex items-center justify-between gap-1">
+                <button
+                  type="button"
+                  disabled={isLocked || sideObj.value <= 0}
+                  onClick={() =>
+                    onUpdateExactScore(
+                      match,
+                      sideObj.side,
+                      sideObj.value - 1
+                    )
+                  }
+                  aria-label={`Diminuir golos ${sideObj.label}`}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/5 bg-white text-base font-bold text-neutral-900 shadow-xs transition hover:bg-neutral-50 active:scale-[0.96] disabled:cursor-default disabled:opacity-40"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={99}
+                  disabled={isLocked}
+                  aria-label={`Golos ${sideObj.label}`}
+                  value={sideObj.value}
+                  onChange={(e) => {
+                    const n = Number.parseInt(e.target.value, 10);
+                    onUpdateExactScore(
+                      match,
+                      sideObj.side,
+                      Number.isNaN(n) ? 0 : n
+                    );
+                  }}
+                  className="tabular-nums w-8 bg-transparent text-center text-base font-extrabold text-neutral-900 [appearance:textfield] focus:outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                />
+                <button
+                  type="button"
+                  disabled={isLocked || sideObj.value >= 99}
+                  onClick={() =>
+                    onUpdateExactScore(
+                      match,
+                      sideObj.side,
+                      sideObj.value + 1
+                    )
+                  }
+                  aria-label={`Aumentar golos ${sideObj.label}`}
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-black/5 bg-white text-base font-bold text-neutral-900 shadow-xs transition hover:bg-neutral-50 active:scale-[0.96] disabled:cursor-default disabled:opacity-40"
+                >
+                  +
+                </button>
+              </div>
+              {index === 0 && (
+                <span
+                  aria-hidden="true"
+                  className="px-0.5 text-xs font-extrabold text-neutral-400"
+                >
+                  :
+                </span>
+              )}
             </div>
-          )}
-        </>
+          ))}
+        </div>
       )}
     </MatchCardFrame>
   );
