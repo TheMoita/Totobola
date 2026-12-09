@@ -12,7 +12,7 @@ import type {
   SerializedPredictionItem,
   SerializedRoundPayload,
 } from "@/lib/services/privacy";
-import { TeamLogo } from "./TeamLogo";
+import { MatchCardFrame } from "./MatchCard";
 
 interface CompararTabProps {
   round: SerializedRoundPayload | null;
@@ -78,6 +78,12 @@ function getPickStatus(
     (outcome === "X" && item.pickX) ||
     (outcome === "2" && item.pick2);
   return hit ? "hit" : "miss";
+}
+
+function getPlayerGridColsClass(count: number): string {
+  if (count <= 1) return "grid-cols-1";
+  if (count === 2) return "grid-cols-2";
+  return "grid-cols-3";
 }
 
 export function CompararTab({
@@ -158,15 +164,26 @@ export function CompararTab({
     );
   }
 
-  const players: SerializedComparisonPrediction[] = round.comparisonPredictions;
+  const allPlayers: SerializedComparisonPrediction[] =
+    round.comparisonPredictions;
+  const submittedPlayers = allPlayers.filter((p) => p.submitted);
+  const displayPlayers =
+    submittedPlayers.length > 0 ? submittedPlayers : allPlayers;
+  const nonSubmittedPlayers =
+    submittedPlayers.length > 0 ? allPlayers.filter((p) => !p.submitted) : [];
+  const gridColsClass = getPlayerGridColsClass(displayPlayers.length);
+
   const itemMaps = new Map(
-    players.map((p) => [p.userId, new Map(p.items.map((it) => [it.matchId, it]))])
+    displayPlayers.map((p) => [
+      p.userId,
+      new Map(p.items.map((it) => [it.matchId, it])),
+    ])
   );
 
   return (
     <div className="space-y-3 pb-4">
       {/* Points summary bar */}
-      <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-xs">
+      <section className="rounded-3xl border border-black/5 bg-white p-4 shadow-[0_6px_20px_rgba(0,0,0,0.06)]">
         <div className="flex items-center justify-between">
           <span className="text-xs font-bold uppercase tracking-wider text-[#6B7280]">
             {round.category === "DOMESTIC" ? "Ligas" : "Europeias"} • Jornada{" "}
@@ -178,11 +195,11 @@ export function CompararTab({
           </span>
         </div>
 
-        <div className="mt-2.5 grid grid-cols-3 gap-2">
-          {players.map((player) => (
+        <div className={`mt-2.5 grid ${gridColsClass} gap-2`}>
+          {displayPlayers.map((player) => (
             <div
               key={player.userId}
-              className="rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] px-2 py-2 text-center"
+              className="min-w-0 rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] px-2 py-2 text-center"
             >
               <div className="flex items-center justify-center gap-1">
                 <span
@@ -194,108 +211,81 @@ export function CompararTab({
                 </span>
               </div>
               <p className="tabular-nums mt-0.5 text-base font-extrabold text-[#C8102E]">
-                {player.totalPoints} pts
+                {player.totalPoints} {player.totalPoints === 1 ? "pt" : "pts"}
               </p>
             </div>
           ))}
         </div>
+
+        {nonSubmittedPlayers.length > 0 && (
+          <p className="mt-2 text-center text-[11px] font-medium text-neutral-500">
+            Sem boletim:{" "}
+            {nonSubmittedPlayers.map((p) => p.displayName).join(", ")}
+          </p>
+        )}
       </section>
 
       {/* Per-match comparison cards */}
-      {round.matches.map((match) => {
-        const showScore =
-          match.status === "IN_PROGRESS" || match.status === "FINISHED";
+      {round.matches.map((match) => (
+        <MatchCardFrame
+          key={match.id}
+          match={match}
+          scoringRules={scoringRules}
+        >
+          <div className={`grid ${gridColsClass} gap-1.5`}>
+            {displayPlayers.map((player) => {
+              const item = itemMaps.get(player.userId)?.get(match.id);
+              const label = formatPickLabel(match, item);
+              const status = getPickStatus(match, item, scoringRules);
 
-        return (
-          <article
-            key={match.id}
-            className={`rounded-2xl border border-[#E5E7EB] bg-white p-3 shadow-xs ${
-              match.isExactScore ? "border-l-4 border-l-[#C8102E]" : ""
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex min-w-0 items-center gap-1.5">
-                <span className="tabular-nums text-[11px] font-bold text-[#6B7280]">
-                  #{match.slotNumber}
-                </span>
-                <TeamLogo src={match.homeLogo} teamName={match.homeTeam} />
-                <span className="truncate text-xs font-bold text-[#111827]">
-                  {match.homeTeam}
-                </span>
-                <span className="text-[11px] text-[#9CA3AF]">vs</span>
-                <span className="truncate text-xs font-bold text-[#111827]">
-                  {match.awayTeam}
-                </span>
-              </div>
+              let boxClass =
+                "border-neutral-200/80 bg-[#F4F5F7] text-neutral-900";
+              if (status === "hit" || status === "exact_hit") {
+                boxClass = "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]";
+              } else if (status === "fallback_hit") {
+                boxClass = "border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1]";
+              } else if (status === "miss") {
+                boxClass = "border-[#FECACA] bg-[#FEE2E2]/70 text-[#991B1B]";
+              }
 
-              <div className="shrink-0">
-                {showScore ? (
-                  <span className="tabular-nums rounded-lg bg-[#F3F4F6] px-2 py-0.5 text-xs font-extrabold text-[#111827]">
-                    {match.homeScore90 ?? 0}-{match.awayScore90 ?? 0}
-                  </span>
-                ) : match.status === "POSTPONED" ||
-                  match.status === "CANCELED" ? (
-                  <span className="rounded-lg bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#B45309]">
-                    {match.status === "POSTPONED" ? "Adiado" : "Cancelado"}
-                  </span>
-                ) : (
-                  <span className="text-[11px] font-medium text-[#9CA3AF]">
-                    —
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-              {players.map((player) => {
-                const item = itemMaps.get(player.userId)?.get(match.id);
-                const label = formatPickLabel(match, item);
-                const status = getPickStatus(match, item, scoringRules);
-
-                let boxClass =
-                  "border-[#E5E7EB] bg-[#F9FAFB] text-[#111827]";
-                if (status === "hit" || status === "exact_hit") {
-                  boxClass =
-                    "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]";
-                } else if (status === "fallback_hit") {
-                  boxClass =
-                    "border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1]";
-                } else if (status === "miss") {
-                  boxClass =
-                    "border-[#FECACA] bg-[#FEE2E2]/70 text-[#991B1B]";
-                }
-
-                return (
-                  <div
-                    key={player.userId}
-                    className={`flex flex-col items-center rounded-lg border px-1.5 py-1.5 text-center ${boxClass}`}
-                  >
-                    <span className="w-full truncate text-[10px] font-semibold opacity-80">
+              return (
+                <div
+                  key={player.userId}
+                  className={`flex min-w-0 flex-col items-center justify-center rounded-2xl border px-1.5 py-2 text-center ${boxClass}`}
+                >
+                  <div className="flex max-w-full items-center justify-center gap-1">
+                    <span
+                      className="h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{ backgroundColor: player.avatarColor }}
+                    />
+                    <span className="truncate text-[10px] font-semibold opacity-85">
                       {player.displayName}
                     </span>
-                    <span className="tabular-nums mt-0.5 text-xs font-extrabold">
-                      {status === "miss" && label !== "—" ? (
-                        <>
-                          <span className="line-through opacity-80">
-                            {label}
-                          </span>{" "}
-                          <span aria-hidden="true">✕</span>
-                        </>
-                      ) : status === "exact_hit" ? (
-                        `${label} (+${scoringRules.pointsExactScore})`
-                      ) : status === "fallback_hit" ? (
-                        `${label} (+${scoringRules.points1x2} 1X2)`
-                      ) : (
-                        label
-                      )}
-                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </article>
-        );
-      })}
+                  <span
+                    className={`tabular-nums mt-0.5 whitespace-nowrap font-extrabold leading-tight ${
+                      displayPlayers.length >= 3 ? "text-[11px]" : "text-xs"
+                    }`}
+                  >
+                    {status === "miss" && label !== "—" ? (
+                      <>
+                        <span className="line-through opacity-80">{label}</span>{" "}
+                        <span aria-hidden="true">✕</span>
+                      </>
+                    ) : status === "exact_hit" ? (
+                      `${label} (+${scoringRules.pointsExactScore})`
+                    ) : status === "fallback_hit" ? (
+                      `${label} (+${scoringRules.points1x2} 1X2)`
+                    ) : (
+                      label
+                    )}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </MatchCardFrame>
+      ))}
     </div>
   );
 }
