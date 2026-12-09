@@ -6,6 +6,7 @@ import { validatePredictionSlip, type PredictionItemInput } from "@/lib/domain/p
 import type { ScoringRulesConfig } from "@/lib/domain/scoring";
 import type { SerializedMatch, SerializedRoundPayload } from "@/lib/services/privacy";
 import { MatchCard } from "./MatchCard";
+import { MatchStatsModal } from "./MatchStatsModal";
 
 interface JornadaTabProps {
   round: SerializedRoundPayload | null;
@@ -92,6 +93,7 @@ export function JornadaTab({
   const [confirmUnusedDuplas, setConfirmUnusedDuplas] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [statsMatch, setStatsMatch] = useState<SerializedMatch | null>(null);
 
   useEffect(() => {
     setItemsByMatch(buildInitialItems(round));
@@ -439,6 +441,7 @@ export function JornadaTab({
             earnedPoints={myPointsByMatch.get(match.id) ?? 0}
             onTogglePick={togglePick}
             onUpdateExactScore={updateExactScore}
+            onOpenStats={setStatsMatch}
           />
         );
       })}
@@ -463,6 +466,7 @@ export function JornadaTab({
             earnedPoints={myPointsByMatch.get(match.id) ?? 0}
             onTogglePick={togglePick}
             onUpdateExactScore={updateExactScore}
+            onOpenStats={setStatsMatch}
           />
         );
       })}
@@ -527,6 +531,11 @@ export function JornadaTab({
           </div>
         </div>
       )}
+
+      <MatchStatsModal
+        match={statsMatch}
+        onClose={() => setStatsMatch(null)}
+      />
     </div>
   );
 }

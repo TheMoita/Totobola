@@ -1,5 +1,6 @@
 "use client";
 
+import { BarChart3 } from "lucide-react";
 import type { PredictionItemInput } from "@/lib/domain/predictions";
 import type { ScoringRulesConfig } from "@/lib/domain/scoring";
 import type { SerializedMatch } from "@/lib/services/privacy";
@@ -17,6 +18,7 @@ interface MatchCardProps {
     side: "home" | "away",
     value: number
   ) => void;
+  onOpenStats?: (match: SerializedMatch) => void;
 }
 
 function formatCompactKickoff(iso: string): string {
@@ -54,6 +56,7 @@ export function MatchCard({
   earnedPoints,
   onTogglePick,
   onUpdateExactScore,
+  onOpenStats,
 }: MatchCardProps) {
   const selectedCount =
     Number(item.pick1) + Number(item.pickX) + Number(item.pick2);
@@ -69,91 +72,105 @@ export function MatchCard({
         match.isExactScore ? "ring-1 ring-[#C8102E]/25" : ""
       }`}
     >
-      {/* 1-line Header + Thin Divider */}
-      <div className="mb-3 flex items-center justify-between gap-2 border-b border-neutral-100 pb-2.5">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="shrink-0 rounded-md bg-[#C8102E] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
-            {String(match.slotNumber).padStart(2, "0")}
-          </span>
-          <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
-            {match.leagueName}
-          </span>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5">
-          {isDupla && (
-            <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#C8102E]">
-              DUPLA
+      {/* Clickable top section (opens MatchStatsModal without interfering with bottom selectors) */}
+      <button
+        type="button"
+        onClick={() => onOpenStats?.(match)}
+        aria-label={`Ver estatísticas de ${match.homeTeam} vs ${match.awayTeam}`}
+        className="block w-full rounded-2xl text-left transition active:scale-[0.99] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#C8102E]/40"
+      >
+        {/* 1-line Header + Thin Divider */}
+        <div className="mb-3 flex items-center justify-between gap-2 border-b border-neutral-100 pb-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="shrink-0 rounded-md bg-[#C8102E] px-2 py-0.5 text-xs font-bold tabular-nums text-white">
+              {String(match.slotNumber).padStart(2, "0")}
             </span>
-          )}
-          <span className="whitespace-nowrap rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tabular-nums text-neutral-600">
-            {formatCompactKickoff(match.kickoffUtc)}
-          </span>
-        </div>
-      </div>
+            <span className="truncate text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+              {match.leagueName}
+            </span>
+          </div>
 
-      {/* Exact-Score Rule Banner */}
-      {match.isExactScore && (
-        <div className="mb-3 rounded-xl bg-[#FEF2F2] px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
-          RESULTADO EXATO • +{scoringRules.pointsExactScore} PTS
-          {scoringRules.exactMatchOutcomeFallback
-            ? ` / +${scoringRules.points1x2} DESFECHO`
-            : ""}
-        </div>
-      )}
-
-      {/* Side-by-Side Confrontation (3 Columns) */}
-      <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-        {/* Home Team */}
-        <div className="flex min-w-0 flex-col items-center gap-1.5">
-          <TeamLogo src={match.homeLogo} teamName={match.homeTeam} size="lg" />
-          <span className="line-clamp-2 text-center text-[13px] font-bold leading-tight text-neutral-900">
-            {match.homeTeam}
-          </span>
-        </div>
-
-        {/* Center VS / Live or Final Score */}
-        <div className="flex shrink-0 flex-col items-center justify-center">
-          {showScore ? (
-            <>
-              <span className="tabular-nums text-lg font-extrabold tracking-tight text-neutral-900">
-                {match.homeScore90 ?? 0} - {match.awayScore90 ?? 0}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {isDupla && (
+              <span className="whitespace-nowrap rounded-full bg-[#FEF2F2] px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wide text-[#C8102E]">
+                DUPLA
               </span>
-              {match.status === "IN_PROGRESS" ? (
-                <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C8102E]" />
-                  AO VIVO
+            )}
+            <span className="whitespace-nowrap rounded-full bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold uppercase tabular-nums text-neutral-600">
+              {formatCompactKickoff(match.kickoffUtc)}
+            </span>
+            {onOpenStats && (
+              <BarChart3
+                aria-hidden="true"
+                className="h-3.5 w-3.5 shrink-0 text-neutral-400"
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Exact-Score Rule Banner */}
+        {match.isExactScore && (
+          <div className="mb-3 rounded-xl bg-[#FEF2F2] px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
+            RESULTADO EXATO • +{scoringRules.pointsExactScore} PTS
+            {scoringRules.exactMatchOutcomeFallback
+              ? ` / +${scoringRules.points1x2} DESFECHO`
+              : ""}
+          </div>
+        )}
+
+        {/* Side-by-Side Confrontation (3 Columns) */}
+        <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+          {/* Home Team */}
+          <div className="flex min-w-0 flex-col items-center gap-1.5">
+            <TeamLogo src={match.homeLogo} teamName={match.homeTeam} size="lg" />
+            <span className="line-clamp-2 text-center text-[13px] font-bold leading-tight text-neutral-900">
+              {match.homeTeam}
+            </span>
+          </div>
+
+          {/* Center VS / Live or Final Score */}
+          <div className="flex shrink-0 flex-col items-center justify-center">
+            {showScore ? (
+              <>
+                <span className="tabular-nums text-lg font-extrabold tracking-tight text-neutral-900">
+                  {match.homeScore90 ?? 0} - {match.awayScore90 ?? 0}
                 </span>
-              ) : (
-                <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                  FINAL
+                {match.status === "IN_PROGRESS" ? (
+                  <span className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#C8102E]" />
+                    AO VIVO
+                  </span>
+                ) : (
+                  <span className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                    FINAL
+                  </span>
+                )}
+              </>
+            ) : match.status === "POSTPONED" || match.status === "CANCELED" ? (
+              <>
+                <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-bold text-neutral-500">
+                  VS
                 </span>
-              )}
-            </>
-          ) : match.status === "POSTPONED" || match.status === "CANCELED" ? (
-            <>
+                <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                  {match.status === "POSTPONED" ? "ADIADO" : "CANCELADO"}
+                </span>
+              </>
+            ) : (
               <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-bold text-neutral-500">
                 VS
               </span>
-              <span className="mt-1 text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                {match.status === "POSTPONED" ? "ADIADO" : "CANCELADO"}
-              </span>
-            </>
-          ) : (
-            <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-xs font-bold text-neutral-500">
-              VS
-            </span>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Away Team */}
-        <div className="flex min-w-0 flex-col items-center gap-1.5">
-          <TeamLogo src={match.awayLogo} teamName={match.awayTeam} size="lg" />
-          <span className="line-clamp-2 text-center text-[13px] font-bold leading-tight text-neutral-900">
-            {match.awayTeam}
-          </span>
+          {/* Away Team */}
+          <div className="flex min-w-0 flex-col items-center gap-1.5">
+            <TeamLogo src={match.awayLogo} teamName={match.awayTeam} size="lg" />
+            <span className="line-clamp-2 text-center text-[13px] font-bold leading-tight text-neutral-900">
+              {match.awayTeam}
+            </span>
+          </div>
         </div>
-      </div>
+      </button>
 
       {/* Selector: 1X2 Segmented Capsule (Matches 01-14) or Exact-Score Capsule (Match 15) */}
       {!match.isExactScore ? (
