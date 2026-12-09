@@ -160,7 +160,10 @@ export function AppShell({ user }: AppShellProps) {
 
   async function handleManualSync(): Promise<{ ok: boolean; message: string }> {
     try {
-      const res = await fetch("/api/sync-results-manual", { method: "POST" });
+      const res = await fetch("/api/sync-results-manual", {
+        method: "POST",
+        cache: "no-store",
+      });
       const json = await res.json();
       if (res.status === 429) {
         setCooldownSeconds(json.retryAfterSeconds ?? 60);
@@ -175,13 +178,27 @@ export function AppShell({ user }: AppShellProps) {
           message: json.error ?? "Erro ao atualizar resultados.",
         };
       }
+
       setCooldownSeconds(json.cooldownSeconds ?? 120);
       await loadActiveRounds();
+
+      if (json.espnFailed) {
+        return {
+          ok: false,
+          message: "Não foi possível contactar a ESPN neste momento.",
+        };
+      }
+
+      const updatedCount = Number(json.updatedMatches ?? 0);
       return {
         ok: true,
         message: json.skipped
-          ? "Ainda não há jogos terminados ou a decorrer para atualizar."
-          : `Atualizados ${json.updatedMatches} jogo(s).`,
+          ? "Ainda não há jogos iniciados para atualizar."
+          : updatedCount === 0
+            ? "Tudo atualizado."
+            : updatedCount === 1
+              ? "1 jogo atualizado."
+              : `${updatedCount} jogos atualizados.`,
       };
     } catch {
       return { ok: false, message: "Falha de rede ao sincronizar." };

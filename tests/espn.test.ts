@@ -4,6 +4,7 @@ import {
   filterMatchesByUtcWindow,
   isRegulationTimeGoal,
   mapEspnStatus,
+  parseEspnSummaryMatch,
   type EspnCompetition,
   type NormalizedEspnMatch,
 } from "@/lib/providers/espn";
@@ -234,13 +235,81 @@ describe("ESPN provider — 90-minute regulation score & filters", () => {
     });
   });
 
-  it("maps all 5 ESPN match statuses accurately", () => {
+  it("maps all 5 ESPN match statuses accurately (pre, in, post, postponed, canceled)", () => {
     expect(mapEspnStatus({ name: "STATUS_SCHEDULED", state: "pre", completed: false })).toBe("SCHEDULED");
     expect(mapEspnStatus({ name: "STATUS_IN_PROGRESS", state: "in", completed: false })).toBe("IN_PROGRESS");
+    expect(mapEspnStatus({ name: "STATUS_SECOND_HALF", state: "in", completed: false })).toBe("IN_PROGRESS");
     expect(mapEspnStatus({ name: "STATUS_FULL_TIME", state: "post", completed: true })).toBe("FINISHED");
+    expect(mapEspnStatus({ name: "STATUS_FINAL", state: "post", completed: false })).toBe("FINISHED");
+    expect(mapEspnStatus({ name: "STATUS_FINAL_AET", state: "post", completed: true })).toBe("FINISHED");
+    expect(mapEspnStatus({ name: "STATUS_FINAL_PEN", state: "post", completed: true })).toBe("FINISHED");
     expect(mapEspnStatus({ name: "STATUS_POSTPONED", state: "pre", completed: false })).toBe("POSTPONED");
     expect(mapEspnStatus({ name: "STATUS_CANCELED", state: "post", completed: false })).toBe("CANCELED");
     expect(mapEspnStatus({ name: "STATUS_ABANDONED", state: "post", completed: false })).toBe("CANCELED");
+  });
+
+  it("extracts live scores while IN_PROGRESS and returns null-null when SCHEDULED", () => {
+    const liveComp = makeCompetition({
+      status: {
+        period: 2,
+        type: { name: "STATUS_SECOND_HALF", state: "in", completed: false },
+      },
+      competitors: [
+        { homeAway: "home", score: "2", team: { id: "1", shortDisplayName: "Arsenal" } },
+        { homeAway: "away", score: "4", team: { id: "2", shortDisplayName: "Real Madrid" } },
+      ],
+    });
+
+    expect(extractRegulationScore90(liveComp)).toEqual({
+      homeScore90: 2,
+      awayScore90: 4,
+      wentToExtraTime: false,
+    });
+
+    const preComp = makeCompetition({
+      status: {
+        period: 0,
+        type: { name: "STATUS_SCHEDULED", state: "pre", completed: false },
+      },
+      competitors: [
+        { homeAway: "home", score: "0", team: { id: "1", shortDisplayName: "Arsenal" } },
+        { homeAway: "away", score: "0", team: { id: "2", shortDisplayName: "Real Madrid" } },
+      ],
+    });
+
+    expect(extractRegulationScore90(preComp)).toEqual({
+      homeScore90: null,
+      awayScore90: null,
+      wentToExtraTime: false,
+    });
+  });
+
+  it("parses fallback /summary payload for live and finished matches", () => {
+    const summaryLive = {
+      header: {
+        id: "401915367",
+        competitions: [
+          {
+            date: "2026-12-09T20:00Z",
+            status: {
+              period: 2,
+              type: { name: "STATUS_SECOND_HALF", state: "in", completed: false },
+            },
+            competitors: [
+              { homeAway: "home", score: "2", team: { id: "359", shortDisplayName: "Arsenal" } },
+              { homeAway: "away", score: "4", team: { id: "86", shortDisplayName: "Real Madrid" } },
+            ],
+          },
+        ],
+      },
+    };
+
+    const parsed = parseEspnSummaryMatch("uefa.champions", "401915367", summaryLive);
+    expect(parsed).not.toBeNull();
+    expect(parsed?.status).toBe("IN_PROGRESS");
+    expect(parsed?.homeScore90).toBe(2);
+    expect(parsed?.awayScore90).toBe(4);
+    expect(parsed?.espnEventId).toBe("401915367");
   });
 
   it("filters matches strictly inside the UTC window to eliminate ET/UTC spillover", () => {

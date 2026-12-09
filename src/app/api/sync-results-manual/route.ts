@@ -6,6 +6,10 @@ import {
   syncResultsFromEspn,
 } from "@/lib/services/round-service";
 
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" } as const;
+
 export async function POST() {
   try {
     await requireSessionUser();
@@ -17,7 +21,7 @@ export async function POST() {
           error: `Aguarda ${remainingSeconds}s antes de atualizar os resultados novamente.`,
           retryAfterSeconds: remainingSeconds,
         },
-        { status: 429 }
+        { status: 429, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -26,11 +30,14 @@ export async function POST() {
       smartPollingOnly: false,
     });
 
-    return NextResponse.json({
-      ok: true,
-      ...result,
-      cooldownSeconds: 120,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        ...result,
+        cooldownSeconds: result.espnFailed ? 0 : 120,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(
       err,

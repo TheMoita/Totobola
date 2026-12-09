@@ -18,6 +18,7 @@ import {
 } from "@/lib/domain/windows";
 import { DEFAULT_LEAGUES, type CompetitionCategory } from "@/lib/leagues";
 import {
+  fetchEspnEventSummaryMatch,
   fetchLeaguesForDates,
   fetchLeaguesForUtcWindow,
   fetchStandingsForLeagues,
@@ -470,12 +471,12 @@ export async function syncResultsFromEspn(options?: {
 
   const espnByEventId = new Map<string, NormalizedEspnMatch>();
   const errors: string[] = [];
-  let succeededLeagues = 0;
+  let succeededSources = 0;
 
   for (const [res] of leagueFetches) {
     if (!res) continue;
     if (res.ok) {
-      succeededLeagues += 1;
+      succeededSources += 1;
       for (const ev of res.events) {
         espnByEventId.set(ev.espnEventId, ev);
       }
@@ -498,6 +499,26 @@ export async function syncResultsFromEspn(options?: {
           updatedAt: nowUtc,
         })
         .where(eq(leaguesConfig.slug, res.slug));
+    }
+  }
+
+  // Fallback por /summary para jogos iniciados que não surgiram no /scoreboard?dates=...
+  const missingMatches = matchesToSync.filter(
+    (m) => !espnByEventId.has(m.espnEventId)
+  );
+  if (missingMatches.length > 0) {
+    const summaryFetches = await Promise.allSettled(
+      missingMatches.map((m) =>
+        fetchEspnEventSummaryMatch(m.leagueSlug, m.espnEventId)
+      )
+    );
+    for (let i = 0; i < summaryFetches.length; i += 1) {
+      const outcome = summaryFetches[i];
+      const missingMatch = missingMatches[i];
+      if (outcome.status === "fulfilled" && outcome.value.ok && outcome.value.match) {
+        succeededSources += 1;
+        espnByEventId.set(missingMatch.espnEventId, outcome.value.match);
+      }
     }
   }
 
@@ -531,7 +552,7 @@ export async function syncResultsFromEspn(options?: {
     await recalculateRoundScores(roundId);
   }
 
-  const espnFailed = succeededLeagues === 0 && errors.length > 0;
+  const espnFailed = succeededSources === 0 && errors.length > 0;
   const logStatus = espnFailed
     ? "error"
     : errors.length > 0

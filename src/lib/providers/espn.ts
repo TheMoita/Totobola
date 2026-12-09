@@ -261,7 +261,14 @@ export function mapEspnStatus(statusType: EspnStatusType | undefined): MatchStat
   if (name === "STATUS_CANCELED" || name === "STATUS_ABANDONED") {
     return "CANCELED";
   }
-  if (completed && state === "post") {
+  if (
+    state === "post" ||
+    completed ||
+    name === "STATUS_FINAL" ||
+    name === "STATUS_FULL_TIME" ||
+    name === "STATUS_FINAL_AET" ||
+    name === "STATUS_FINAL_PEN"
+  ) {
     return "FINISHED";
   }
   if (state === "in") {
@@ -326,7 +333,7 @@ export function extractRegulationScore90(
   const statusType = effectiveStatus?.type;
   const status = mapEspnStatus(statusType);
 
-  if (status !== "FINISHED") {
+  if (status !== "FINISHED" && status !== "IN_PROGRESS") {
     return {
       homeScore90: null,
       awayScore90: null,
@@ -806,4 +813,98 @@ export async function fetchStandingsForLeagues(slugs: string[]): Promise<{
     results,
     totalLatencyMs: Date.now() - startedAt,
   };
+}
+
+const EspnSummaryHeaderSchema = z.object({
+  header: z
+    .object({
+      id: z.string().optional(),
+      competitions: z.array(EspnCompetitionSchema).min(1),
+    })
+    .optional(),
+});
+
+/**
+ * Converte o payload de `/summary?event={id}` para `NormalizedEspnMatch`
+ * como fallback quando o jogo iniciado não aparece no `/scoreboard?dates=...`.
+ */
+export function parseEspnSummaryMatch(
+  slug: string,
+  eventId: string,
+  rawJson: unknown
+): NormalizedEspnMatch | null {
+  const parsed = EspnSummaryHeaderSchema.safeParse(rawJson);
+  if (!parsed.success || !parsed.data.header) {
+    return null;
+  }
+
+  const comp = parsed.data.header.competitions[0];
+  if (!comp) return null;
+
+  const syntheticEvent: EspnEvent = {
+    id: parsed.data.header.id ?? eventId,
+    date: comp.date ?? new Date().toISOString(),
+    status: comp.status,
+    competitions: [comp],
+  };
+
+  return normalizeEspnEvent(slug, syntheticEvent);
+}
+
+export async function fetchEspnEventSummaryMatch(
+  slug: string,
+  eventId: string
+): Promise<{
+  ok: boolean;
+  match: NormalizedEspnMatch | null;
+  httpStatus: number | null;
+  error: string | null;
+}> {
+  const url = `${ESPN_BASE_URL}/${encodeURIComponent(slug)}/summary?event=${encodeURIComponent(eventId)}`;
+
+  try {
+    const response = await fetch(url, {
+      method: "GET",
+      headers: ESPN_HEADERS,
+      signal: AbortSignal.timeout(ESPN_TIMEOUT_MS),
+      cache: "no-store",
+    });
+
+    if (!response.ok) {
+      return {
+        ok: false,
+        match: null,
+        httpStatus: response.status,
+        error: `HTTP ${response.status}`,
+      };
+    }
+
+    const rawJson: unknown = await response.json();
+    const match = parseEspnSummaryMatch(slug, eventId, rawJson);
+    if (!match) {
+      return {
+        ok: false,
+        match: null,
+        httpStatus: response.status,
+        error: "Estrutura /summary inválida.",
+      };
+    }
+
+    return {
+      ok: true,
+      match,
+      httpStatus: response.status,
+      error: null,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      match: null,
+      httpStatus: null,
+      error:
+        err instanceof Error
+          ? err.message
+          : "Erro desconhecido ao consultar /summary ESPN.",
+    };
+  }
 }
