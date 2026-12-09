@@ -13,7 +13,9 @@
     "db:seed": "tsx src/db/seed.ts",
     "test": "vitest run",
     "test:espn": "tsx scripts/test-espn.ts",
-    "push:generate-vapid": "web-push generate-vapid-keys"
+    "push:generate-vapid": "web-push generate-vapid-keys",
+    "stats:backfill": "tsx scripts/sync-season-stats.ts --mode=backfill",
+    "stats:sync": "tsx scripts/sync-season-stats.ts --mode=incremental"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",

@@ -1,3 +1,11 @@
+import type { NewTeamMatchStatRow } from "@/db/schema";
+import {
+  CURRENT_ESPN_SEASON_YEAR,
+  CURRENT_STATS_SEASON,
+  STATS_COMPETITION_BY_SLUG,
+  type StatsCompetitionType,
+} from "./stats-competitions";
+
 export type StatsScope = "competition" | "overall";
 export type FormResult = "W" | "D" | "L";
 
@@ -7,16 +15,38 @@ export interface TeamStandingSnapshot {
   points: number | null;
 }
 
-export interface TeamCompletedMatch {
-  eventId: string;
-  dateUtc: string;
+export interface TeamMatchStatRecord {
+  espnEventId: string;
   leagueSlug: string;
-  competitionName: string;
-  isHome: boolean;
+  competitionType: string;
+  season: string;
+  matchDate: Date | string;
+  teamId: string;
+  teamName: string;
+  opponentId: string;
   opponentName: string;
+  isHome: boolean;
   goalsFor: number;
   goalsAgainst: number;
-  result: FormResult;
+  result: string;
+  possessionPct: number | null;
+  totalShots: number | null;
+  shotsOnTarget: number | null;
+  blockedShots: number | null;
+  shotPct: number | null;
+  corners: number | null;
+  offsides: number | null;
+  fouls: number | null;
+  yellowCards: number | null;
+  redCards: number | null;
+  saves: number | null;
+  passPct: number | null;
+  accuratePasses: number | null;
+  totalPasses: number | null;
+  totalTackles: number | null;
+  effectiveTackles: number | null;
+  penaltyGoals: number | null;
+  penaltyShots: number | null;
 }
 
 export interface RecentMatchStat {
@@ -41,6 +71,8 @@ export interface VenueSplitStats {
   goalsAgainst: number;
   goalsForPerGame: number;
   goalsAgainstPerGame: number;
+  avgPossessionPct: number | null;
+  avgTotalShots: number | null;
 }
 
 export interface TeamScopeStats {
@@ -64,6 +96,21 @@ export interface TeamScopeStats {
   over25Pct: number;
   bttsCount: number;
   bttsPct: number;
+  boxscoreSampleCount: number;
+  avgPossessionPct: number | null;
+  avgTotalShots: number | null;
+  avgShotsOnTarget: number | null;
+  avgBlockedShots: number | null;
+  avgShotPct: number | null;
+  avgCorners: number | null;
+  avgPassPct: number | null;
+  avgOffsides: number | null;
+  avgSaves: number | null;
+  avgFouls: number | null;
+  avgYellowCards: number | null;
+  totalRedCards: number | null;
+  totalPenaltyGoals: number | null;
+  totalPenaltyShots: number | null;
   lastFive: RecentMatchStat[];
   homeSplit: VenueSplitStats;
   awaySplit: VenueSplitStats;
@@ -99,7 +146,6 @@ export interface MatchStatsResponse {
   awayTeamId: string | null;
   defaultScope: StatsScope;
   autoFallbackToOverall: boolean;
-  partialData: boolean;
   competition: {
     home: TeamScopeStats;
     away: TeamScopeStats;
@@ -111,54 +157,25 @@ export interface MatchStatsResponse {
   h2h: H2HSummary;
 }
 
-const SHORT_LEAGUE_LABELS: Record<string, string> = {
-  "por.1": "Liga Portugal",
-  "eng.1": "Premier League",
-  "esp.1": "La Liga",
-  "fra.1": "Ligue 1",
-  "ger.1": "Bundesliga",
-  "ita.1": "Serie A",
-  "ned.1": "Eredivisie",
-  "bel.1": "Pro League",
-  "uefa.champions": "Champions",
-  "uefa.europa": "Europa League",
-  "uefa.europa.conf": "Conference",
-};
-
 export function getShortLeagueLabel(
   leagueSlug: string,
   fallbackName: string
 ): string {
-  return SHORT_LEAGUE_LABELS[leagueSlug.toLowerCase()] ?? fallbackName;
+  return (
+    STATS_COMPETITION_BY_SLUG.get(leagueSlug.toLowerCase())?.shortName ??
+    fallbackName
+  );
 }
 
-export function isOfficialCompetition(
-  leagueSlug?: string | null,
-  leagueName?: string | null
-): boolean {
-  const slug = (leagueSlug ?? "").toLowerCase().trim();
-  const name = (leagueName ?? "").toLowerCase().trim();
-
-  if (
-    slug === "club.friendly" ||
-    slug === "fifa.friendly" ||
-    slug.includes("friendly") ||
-    slug.includes("exhibition")
-  ) {
-    return false;
-  }
-
-  if (
-    name.includes("friendly") ||
-    name.includes("friendlies") ||
-    name.includes("exhibition") ||
-    name.includes("amigáv") ||
-    name.includes("amigav")
-  ) {
-    return false;
-  }
-
-  return true;
+export function getCompetitionDisplayName(
+  leagueSlug: string,
+  fallbackName?: string
+): string {
+  return (
+    STATS_COMPETITION_BY_SLUG.get(leagueSlug.toLowerCase())?.name ??
+    fallbackName ??
+    leagueSlug
+  );
 }
 
 export function parseEspnScore(raw: unknown): number | null {
@@ -209,16 +226,17 @@ function asNumber(val: unknown): number | null {
     return val;
   }
   if (typeof val === "string") {
-    const trimmed = val.trim();
-    if (!trimmed) return null;
+    const trimmed = val.replace(/%/g, "").trim();
+    if (!trimmed || trimmed === "-") return null;
     const parsed = Number(trimmed);
     return Number.isFinite(parsed) ? parsed : null;
   }
   return null;
 }
 
-function round2(value: number): number {
-  return Math.round(value * 100) / 100;
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
 }
 
 function roundPct(part: number, total: number): number {
@@ -230,6 +248,28 @@ function computeResult(goalsFor: number, goalsAgainst: number): FormResult {
   if (goalsFor > goalsAgainst) return "W";
   if (goalsFor < goalsAgainst) return "L";
   return "D";
+}
+
+function avgNullable(
+  values: Array<number | null | undefined>,
+  decimals = 1
+): number | null {
+  const valid = values.filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v)
+  );
+  if (valid.length === 0) return null;
+  const sum = valid.reduce((acc, v) => acc + v, 0);
+  return roundTo(sum / valid.length, decimals);
+}
+
+function sumNullable(
+  values: Array<number | null | undefined>
+): number | null {
+  const valid = values.filter(
+    (v): v is number => typeof v === "number" && Number.isFinite(v)
+  );
+  if (valid.length === 0) return null;
+  return valid.reduce((acc, v) => acc + v, 0);
 }
 
 export function extractSummaryMeta(rawSummary: unknown): {
@@ -259,10 +299,8 @@ export function extractSummaryMeta(rawSummary: unknown): {
     if (side === "home" && teamId) homeTeamId = teamId;
     if (side === "away" && teamId) awayTeamId = teamId;
 
-    // Fallback points from competitor record if standings group doesn't include them
     if (teamId) {
-      const records = asArray(comp?.record);
-      for (const rawRec of records) {
+      for (const rawRec of asArray(comp?.record)) {
         const rec = asRecord(rawRec);
         if (asString(rec?.type) === "points") {
           const pts = asNumber(rec?.summary) ?? asNumber(rec?.displayValue);
@@ -279,13 +317,10 @@ export function extractSummaryMeta(rawSummary: unknown): {
   }
 
   const standingsRoot = asRecord(root?.standings);
-  const groups = asArray(standingsRoot?.groups);
-  for (const rawGroup of groups) {
+  for (const rawGroup of asArray(standingsRoot?.groups)) {
     const group = asRecord(rawGroup);
     const groupStandings = asRecord(group?.standings);
-    const entries = asArray(groupStandings?.entries);
-
-    for (const rawEntry of entries) {
+    for (const rawEntry of asArray(groupStandings?.entries)) {
       const entry = asRecord(rawEntry);
       const teamObj = asRecord(entry?.team);
       const teamId = asString(entry?.id) ?? asString(teamObj?.id);
@@ -319,181 +354,244 @@ export function extractSummaryMeta(rawSummary: unknown): {
   return { homeTeamId, awayTeamId, seasonYear, standingsByTeamId };
 }
 
-export function extractTeamScheduleMatches(
-  rawSchedule: unknown,
-  teamId: string,
-  seasonYear: number | null
-): TeamCompletedMatch[] {
-  const root = asRecord(rawSchedule);
-  const scheduleSeason = asRecord(root?.season);
-  const effectiveSeasonYear = seasonYear ?? asNumber(scheduleSeason?.year);
-  const events = asArray(root?.events);
+function readBoxscoreStat(
+  statsArray: unknown[],
+  candidateNames: string[]
+): number | null {
+  for (const rawStat of statsArray) {
+    const stat = asRecord(rawStat);
+    if (!stat) continue;
+    const name = asString(stat.name);
+    if (!name || !candidateNames.includes(name)) continue;
 
-  const byEventId = new Map<string, TeamCompletedMatch>();
-
-  for (const rawEvent of events) {
-    const event = asRecord(rawEvent);
-    if (!event) continue;
-
-    const eventId = asString(event.id);
-    const dateUtc = asString(event.date);
-    if (!eventId || !dateUtc) continue;
-
-    const eventSeason = asRecord(event.season);
-    const eventSeasonYear = asNumber(eventSeason?.year);
-    if (
-      effectiveSeasonYear !== null &&
-      eventSeasonYear !== null &&
-      eventSeasonYear !== effectiveSeasonYear
-    ) {
-      continue;
-    }
-
-    const league = asRecord(event.league);
-    const leagueSlug = (asString(league?.slug) ?? "unknown").toLowerCase();
-    const competitionName =
-      asString(league?.shortName) ??
-      asString(league?.name) ??
-      asString(asRecord(event.seasonType)?.name) ??
-      leagueSlug;
-
-    if (!isOfficialCompetition(leagueSlug, competitionName)) {
-      continue;
-    }
-
-    const competition = asRecord(asArray(event.competitions)[0]);
-    if (!competition) continue;
-
-    const status = asRecord(competition.status);
-    const statusType = asRecord(status?.type);
-    const statusName = asString(statusType?.name) ?? "";
-    const statusState = asString(statusType?.state) ?? "";
-    const completed = statusType?.completed === true;
-
-    if (
-      statusName === "STATUS_POSTPONED" ||
-      statusName === "STATUS_CANCELED" ||
-      statusName === "STATUS_ABANDONED"
-    ) {
-      continue;
-    }
-
-    if (!completed && statusState !== "post") {
-      continue;
-    }
-
-    const competitors = asArray(competition.competitors)
-      .map(asRecord)
-      .filter((c): c is Record<string, unknown> => c !== null);
-
-    const mine = competitors.find((c) => {
-      const team = asRecord(c.team);
-      return asString(team?.id) === teamId || asString(c.id) === teamId;
-    });
-    if (!mine) continue;
-
-    const opponent = competitors.find((c) => c !== mine);
-    if (!opponent) continue;
-
-    const goalsFor = parseEspnScore(mine.score);
-    const goalsAgainst = parseEspnScore(opponent.score);
-    if (goalsFor === null || goalsAgainst === null) continue;
-
-    const oppTeam = asRecord(opponent.team);
-    const opponentName =
-      asString(oppTeam?.shortDisplayName) ??
-      asString(oppTeam?.displayName) ??
-      "Adversário";
-
-    const isHome = asString(mine.homeAway) === "home";
-
-    byEventId.set(eventId, {
-      eventId,
-      dateUtc,
-      leagueSlug,
-      competitionName,
-      isHome,
-      opponentName,
-      goalsFor,
-      goalsAgainst,
-      result: computeResult(goalsFor, goalsAgainst),
-    });
+    const val = asNumber(stat.value);
+    if (val !== null) return val;
+    const dispVal = asNumber(stat.displayValue);
+    if (dispVal !== null) return dispVal;
   }
-
-  return Array.from(byEventId.values()).sort(
-    (a, b) => new Date(b.dateUtc).getTime() - new Date(a.dateUtc).getTime()
-  );
+  return null;
 }
 
-export function extractFallbackMatchesFromLastFive(
+function readBoxscoreInt(
+  statsArray: unknown[],
+  candidateNames: string[]
+): number | null {
+  const num = readBoxscoreStat(statsArray, candidateNames);
+  return num !== null ? Math.trunc(num) : null;
+}
+
+function readBoxscoreFloat(
+  statsArray: unknown[],
+  candidateNames: string[]
+): number | null {
+  const num = readBoxscoreStat(statsArray, candidateNames);
+  return num !== null ? roundTo(num, 1) : null;
+}
+
+/**
+ * Extracts 2 normalized `team_match_stats` rows (one per team) from an ESPN `/summary`
+ * response for a completed match. Leaves missing boxscore metrics strictly `null`
+ * (never `0`) so cup rounds without boxscore stats do not dilute team averages.
+ */
+export function extractBoxscoreRowsFromSummary(
   rawSummary: unknown,
-  teamId: string
-): TeamCompletedMatch[] {
+  meta: {
+    espnEventId: string;
+    leagueSlug: string;
+    competitionType: StatsCompetitionType;
+    season?: string;
+    expectedSeasonYear?: number;
+  }
+): NewTeamMatchStatRow[] | null {
   const root = asRecord(rawSummary);
-  const lastFiveGroups = asArray(root?.lastFiveGames);
-  const summaryLeague = asRecord(asRecord(root?.header)?.league);
-  const defaultSlug = (asString(summaryLeague?.slug) ?? "unknown").toLowerCase();
-
-  const teamBlock = lastFiveGroups
-    .map(asRecord)
-    .find((g) => asString(asRecord(g?.team)?.id) === teamId);
-
-  if (!teamBlock) return [];
-
-  const result: TeamCompletedMatch[] = [];
-  for (const rawEv of asArray(teamBlock.events)) {
-    const ev = asRecord(rawEv);
-    if (!ev) continue;
-
-    const eventId = asString(ev.id);
-    const dateUtc = asString(ev.gameDate);
-    if (!eventId || !dateUtc) continue;
-
-    const homeTeamId = asString(ev.homeTeamId);
-    const awayTeamId = asString(ev.awayTeamId);
-    const homeScore = parseEspnScore(ev.homeTeamScore);
-    const awayScore = parseEspnScore(ev.awayTeamScore);
-    if (homeScore === null || awayScore === null) continue;
-
-    const isHome =
-      homeTeamId !== null
-        ? homeTeamId === teamId
-        : asString(ev.atVs) !== "@";
-
-    const goalsFor = isHome ? homeScore : awayScore;
-    const goalsAgainst = isHome ? awayScore : homeScore;
-    if (awayTeamId !== null && homeTeamId !== null) {
-      if (homeTeamId !== teamId && awayTeamId !== teamId) continue;
-    }
-
-    const oppObj = asRecord(ev.opponent);
-    const opponentName =
-      asString(oppObj?.displayName) ??
-      asString(oppObj?.shortDisplayName) ??
-      "Adversário";
-    const competitionName =
-      asString(ev.leagueName) ??
-      asString(ev.competitionName) ??
-      defaultSlug;
-
-    if (!isOfficialCompetition(defaultSlug, competitionName)) continue;
-
-    result.push({
-      eventId,
-      dateUtc,
-      leagueSlug: defaultSlug,
-      competitionName,
-      isHome,
-      opponentName,
-      goalsFor,
-      goalsAgainst,
-      result: computeResult(goalsFor, goalsAgainst),
-    });
+  const header = asRecord(root?.header);
+  const seasonObj = asRecord(header?.season);
+  const eventSeasonYear = asNumber(seasonObj?.year);
+  const targetYear = meta.expectedSeasonYear ?? CURRENT_ESPN_SEASON_YEAR;
+  if (eventSeasonYear !== null && eventSeasonYear !== targetYear) {
+    return null;
   }
 
-  return result.sort(
-    (a, b) => new Date(b.dateUtc).getTime() - new Date(a.dateUtc).getTime()
-  );
+  const firstComp = asRecord(asArray(header?.competitions)[0]);
+  if (!firstComp) return null;
+
+  const statusType = asRecord(asRecord(firstComp.status)?.type);
+  const statusName = asString(statusType?.name) ?? "";
+  const statusState = asString(statusType?.state) ?? "";
+  const completed = statusType?.completed === true;
+
+  if (
+    statusName === "STATUS_POSTPONED" ||
+    statusName === "STATUS_CANCELED" ||
+    statusName === "STATUS_ABANDONED"
+  ) {
+    return null;
+  }
+  if (!completed && statusState !== "post") {
+    return null;
+  }
+
+  const dateStr = asString(firstComp.date);
+  if (!dateStr) return null;
+  const matchDate = new Date(dateStr);
+  if (Number.isNaN(matchDate.getTime())) return null;
+
+  const competitors = asArray(firstComp.competitors)
+    .map(asRecord)
+    .filter((c): c is Record<string, unknown> => c !== null);
+
+  const homeComp = competitors.find((c) => asString(c.homeAway) === "home");
+  const awayComp = competitors.find((c) => asString(c.homeAway) === "away");
+  if (!homeComp || !awayComp) return null;
+
+  const homeTeamObj = asRecord(homeComp.team);
+  const awayTeamObj = asRecord(awayComp.team);
+  const homeTeamId = asString(homeTeamObj?.id) ?? asString(homeComp.id);
+  const awayTeamId = asString(awayTeamObj?.id) ?? asString(awayComp.id);
+  if (!homeTeamId || !awayTeamId) return null;
+
+  const homeTeamName =
+    asString(homeTeamObj?.shortDisplayName) ??
+    asString(homeTeamObj?.displayName) ??
+    "Casa";
+  const awayTeamName =
+    asString(awayTeamObj?.shortDisplayName) ??
+    asString(awayTeamObj?.displayName) ??
+    "Fora";
+
+  const homeScore = parseEspnScore(homeComp.score);
+  const awayScore = parseEspnScore(awayComp.score);
+  if (homeScore === null || awayScore === null) return null;
+
+  const boxscoreTeams = asArray(asRecord(root?.boxscore)?.teams)
+    .map(asRecord)
+    .filter((t): t is Record<string, unknown> => t !== null);
+
+  const findBoxscoreStats = (teamId: string): unknown[] => {
+    const matched = boxscoreTeams.find((bt) => {
+      const t = asRecord(bt.team);
+      return asString(t?.id) === teamId;
+    });
+    return asArray(matched?.statistics);
+  };
+
+  const buildRow = (params: {
+    teamId: string;
+    teamName: string;
+    opponentId: string;
+    opponentName: string;
+    isHome: boolean;
+    goalsFor: number;
+    goalsAgainst: number;
+  }): NewTeamMatchStatRow => {
+    const statsArr = findBoxscoreStats(params.teamId);
+    const hasStats = statsArr.length > 0;
+
+    const totalShots = hasStats
+      ? readBoxscoreInt(statsArr, ["totalShots", "shotsTotal"])
+      : null;
+    const shotsOnTarget = hasStats
+      ? readBoxscoreInt(statsArr, ["shotsOnTarget"])
+      : null;
+    const rawShotPct = hasStats
+      ? readBoxscoreFloat(statsArr, ["shotPct"])
+      : null;
+    const shotPct =
+      rawShotPct ??
+      (totalShots !== null && totalShots > 0 && shotsOnTarget !== null
+        ? roundTo((shotsOnTarget / totalShots) * 100, 1)
+        : null);
+
+    const accuratePasses = hasStats
+      ? readBoxscoreInt(statsArr, ["accuratePasses"])
+      : null;
+    const totalPasses = hasStats
+      ? readBoxscoreInt(statsArr, ["totalPasses"])
+      : null;
+    const rawPassPct = hasStats
+      ? readBoxscoreFloat(statsArr, ["passPct", "passingPct"])
+      : null;
+    const passPct =
+      rawPassPct ??
+      (totalPasses !== null && totalPasses > 0 && accuratePasses !== null
+        ? roundTo((accuratePasses / totalPasses) * 100, 1)
+        : null);
+
+    return {
+      espnEventId: meta.espnEventId,
+      leagueSlug: meta.leagueSlug.toLowerCase(),
+      competitionType: meta.competitionType,
+      season: meta.season ?? CURRENT_STATS_SEASON,
+      matchDate,
+      teamId: params.teamId,
+      teamName: params.teamName,
+      opponentId: params.opponentId,
+      opponentName: params.opponentName,
+      isHome: params.isHome,
+      goalsFor: params.goalsFor,
+      goalsAgainst: params.goalsAgainst,
+      result: computeResult(params.goalsFor, params.goalsAgainst),
+      possessionPct: hasStats
+        ? readBoxscoreFloat(statsArr, ["possessionPct", "possession"])
+        : null,
+      totalShots,
+      shotsOnTarget,
+      blockedShots: hasStats
+        ? readBoxscoreInt(statsArr, ["blockedShots"])
+        : null,
+      shotPct,
+      corners: hasStats
+        ? readBoxscoreInt(statsArr, ["wonCorners", "cornerKicks", "corners"])
+        : null,
+      offsides: hasStats ? readBoxscoreInt(statsArr, ["offsides"]) : null,
+      fouls: hasStats
+        ? readBoxscoreInt(statsArr, ["foulsCommitted", "fouls"])
+        : null,
+      yellowCards: hasStats
+        ? readBoxscoreInt(statsArr, ["yellowCards"])
+        : null,
+      redCards: hasStats ? readBoxscoreInt(statsArr, ["redCards"]) : null,
+      saves: hasStats
+        ? readBoxscoreInt(statsArr, ["saves", "goalkeeperSaves"])
+        : null,
+      passPct,
+      accuratePasses,
+      totalPasses,
+      totalTackles: hasStats
+        ? readBoxscoreInt(statsArr, ["totalTackles"])
+        : null,
+      effectiveTackles: hasStats
+        ? readBoxscoreInt(statsArr, ["effectiveTackles"])
+        : null,
+      penaltyGoals: hasStats
+        ? readBoxscoreInt(statsArr, ["penaltyKickGoals"])
+        : null,
+      penaltyShots: hasStats
+        ? readBoxscoreInt(statsArr, ["penaltyKickShots"])
+        : null,
+    };
+  };
+
+  return [
+    buildRow({
+      teamId: homeTeamId,
+      teamName: homeTeamName,
+      opponentId: awayTeamId,
+      opponentName: awayTeamName,
+      isHome: true,
+      goalsFor: homeScore,
+      goalsAgainst: awayScore,
+    }),
+    buildRow({
+      teamId: awayTeamId,
+      teamName: awayTeamName,
+      opponentId: homeTeamId,
+      opponentName: homeTeamName,
+      isHome: false,
+      goalsFor: awayScore,
+      goalsAgainst: homeScore,
+    }),
+  ];
 }
 
 export function extractHeadToHead(
@@ -648,8 +746,20 @@ export function extractHeadToHead(
   };
 }
 
-function computeVenueSplit(matches: TeamCompletedMatch[]): VenueSplitStats {
-  const played = matches.length;
+function toIsoDate(value: Date | string): string {
+  return value instanceof Date
+    ? value.toISOString()
+    : new Date(value).toISOString();
+}
+
+function toTimestampMs(value: Date | string): number {
+  return value instanceof Date ? value.getTime() : new Date(value).getTime();
+}
+
+function computeVenueSplitFromRows(
+  rows: TeamMatchStatRecord[]
+): VenueSplitStats {
+  const played = rows.length;
   if (played === 0) {
     return {
       played: 0,
@@ -660,6 +770,8 @@ function computeVenueSplit(matches: TeamCompletedMatch[]): VenueSplitStats {
       goalsAgainst: 0,
       goalsForPerGame: 0,
       goalsAgainstPerGame: 0,
+      avgPossessionPct: null,
+      avgTotalShots: null,
     };
   }
 
@@ -669,12 +781,12 @@ function computeVenueSplit(matches: TeamCompletedMatch[]): VenueSplitStats {
   let goalsFor = 0;
   let goalsAgainst = 0;
 
-  for (const m of matches) {
-    if (m.result === "W") wins += 1;
-    else if (m.result === "D") draws += 1;
+  for (const r of rows) {
+    if (r.result === "W") wins += 1;
+    else if (r.result === "D") draws += 1;
     else losses += 1;
-    goalsFor += m.goalsFor;
-    goalsAgainst += m.goalsAgainst;
+    goalsFor += r.goalsFor;
+    goalsAgainst += r.goalsAgainst;
   }
 
   return {
@@ -684,17 +796,19 @@ function computeVenueSplit(matches: TeamCompletedMatch[]): VenueSplitStats {
     losses,
     goalsFor,
     goalsAgainst,
-    goalsForPerGame: round2(goalsFor / played),
-    goalsAgainstPerGame: round2(goalsAgainst / played),
+    goalsForPerGame: roundTo(goalsFor / played, 2),
+    goalsAgainstPerGame: roundTo(goalsAgainst / played, 2),
+    avgPossessionPct: avgNullable(rows.map((r) => r.possessionPct), 1),
+    avgTotalShots: avgNullable(rows.map((r) => r.totalShots), 1),
   };
 }
 
-export function computeTeamScopeStats(
-  matches: TeamCompletedMatch[],
+export function computeTeamScopeStatsFromRecords(
+  rows: TeamMatchStatRecord[],
   standing?: TeamStandingSnapshot | null
 ): TeamScopeStats {
-  const sorted = [...matches].sort(
-    (a, b) => new Date(b.dateUtc).getTime() - new Date(a.dateUtc).getTime()
+  const sorted = [...rows].sort(
+    (a, b) => toTimestampMs(b.matchDate) - toTimestampMs(a.matchDate)
   );
 
   const played = sorted.length;
@@ -707,33 +821,44 @@ export function computeTeamScopeStats(
   let scoredMatches = 0;
   let over25Count = 0;
   let bttsCount = 0;
+  let boxscoreSampleCount = 0;
 
-  for (const m of sorted) {
-    if (m.result === "W") wins += 1;
-    else if (m.result === "D") draws += 1;
+  for (const r of sorted) {
+    if (r.result === "W") wins += 1;
+    else if (r.result === "D") draws += 1;
     else losses += 1;
 
-    goalsFor += m.goalsFor;
-    goalsAgainst += m.goalsAgainst;
+    goalsFor += r.goalsFor;
+    goalsAgainst += r.goalsAgainst;
 
-    if (m.goalsAgainst === 0) cleanSheets += 1;
-    if (m.goalsFor > 0) scoredMatches += 1;
-    if (m.goalsFor + m.goalsAgainst >= 3) over25Count += 1;
-    if (m.goalsFor > 0 && m.goalsAgainst > 0) bttsCount += 1;
+    if (r.goalsAgainst === 0) cleanSheets += 1;
+    if (r.goalsFor > 0) scoredMatches += 1;
+    if (r.goalsFor + r.goalsAgainst >= 3) over25Count += 1;
+    if (r.goalsFor > 0 && r.goalsAgainst > 0) bttsCount += 1;
+
+    if (r.possessionPct !== null || r.totalShots !== null) {
+      boxscoreSampleCount += 1;
+    }
   }
 
-  const lastFive: RecentMatchStat[] = sorted.slice(0, 5).map((m) => ({
-    eventId: m.eventId,
-    dateUtc: m.dateUtc,
-    competitionName: m.competitionName,
-    leagueSlug: m.leagueSlug,
-    isHome: m.isHome,
-    opponentName: m.opponentName,
-    goalsFor: m.goalsFor,
-    goalsAgainst: m.goalsAgainst,
-    scoreLabel: `${m.goalsFor}-${m.goalsAgainst}`,
-    result: m.result,
-  }));
+  const lastFive: RecentMatchStat[] = sorted.slice(0, 5).map((r) => {
+    const normalizedResult: FormResult =
+      r.result === "W" || r.result === "L" || r.result === "D"
+        ? r.result
+        : computeResult(r.goalsFor, r.goalsAgainst);
+    return {
+      eventId: r.espnEventId,
+      dateUtc: toIsoDate(r.matchDate),
+      competitionName: getCompetitionDisplayName(r.leagueSlug),
+      leagueSlug: r.leagueSlug,
+      isHome: r.isHome,
+      opponentName: r.opponentName,
+      goalsFor: r.goalsFor,
+      goalsAgainst: r.goalsAgainst,
+      scoreLabel: `${r.goalsFor}-${r.goalsAgainst}`,
+      result: normalizedResult,
+    };
+  });
 
   return {
     played,
@@ -744,9 +869,9 @@ export function computeTeamScopeStats(
     rank: standing?.rank ?? null,
     points: standing?.points ?? null,
     goalsFor,
-    goalsForPerGame: played > 0 ? round2(goalsFor / played) : 0,
+    goalsForPerGame: played > 0 ? roundTo(goalsFor / played, 2) : 0,
     goalsAgainst,
-    goalsAgainstPerGame: played > 0 ? round2(goalsAgainst / played) : 0,
+    goalsAgainstPerGame: played > 0 ? roundTo(goalsAgainst / played, 2) : 0,
     goalDifference: goalsFor - goalsAgainst,
     cleanSheets,
     cleanSheetsPct: roundPct(cleanSheets, played),
@@ -756,13 +881,28 @@ export function computeTeamScopeStats(
     over25Pct: roundPct(over25Count, played),
     bttsCount,
     bttsPct: roundPct(bttsCount, played),
+    boxscoreSampleCount,
+    avgPossessionPct: avgNullable(sorted.map((r) => r.possessionPct), 1),
+    avgTotalShots: avgNullable(sorted.map((r) => r.totalShots), 1),
+    avgShotsOnTarget: avgNullable(sorted.map((r) => r.shotsOnTarget), 1),
+    avgBlockedShots: avgNullable(sorted.map((r) => r.blockedShots), 1),
+    avgShotPct: avgNullable(sorted.map((r) => r.shotPct), 1),
+    avgCorners: avgNullable(sorted.map((r) => r.corners), 1),
+    avgPassPct: avgNullable(sorted.map((r) => r.passPct), 1),
+    avgOffsides: avgNullable(sorted.map((r) => r.offsides), 1),
+    avgSaves: avgNullable(sorted.map((r) => r.saves), 1),
+    avgFouls: avgNullable(sorted.map((r) => r.fouls), 1),
+    avgYellowCards: avgNullable(sorted.map((r) => r.yellowCards), 1),
+    totalRedCards: sumNullable(sorted.map((r) => r.redCards)),
+    totalPenaltyGoals: sumNullable(sorted.map((r) => r.penaltyGoals)),
+    totalPenaltyShots: sumNullable(sorted.map((r) => r.penaltyShots)),
     lastFive,
-    homeSplit: computeVenueSplit(sorted.filter((m) => m.isHome)),
-    awaySplit: computeVenueSplit(sorted.filter((m) => !m.isHome)),
+    homeSplit: computeVenueSplitFromRows(sorted.filter((r) => r.isHome)),
+    awaySplit: computeVenueSplitFromRows(sorted.filter((r) => !r.isHome)),
   };
 }
 
-export function buildMatchStatsPayload(params: {
+export function buildMatchStatsFromDbRows(params: {
   matchId: string;
   espnEventId: string;
   leagueSlug: string;
@@ -771,33 +911,38 @@ export function buildMatchStatsPayload(params: {
   awayTeam: string;
   homeTeamId: string | null;
   awayTeamId: string | null;
-  homeOverallMatches: TeamCompletedMatch[];
-  awayOverallMatches: TeamCompletedMatch[];
+  homeOverallRows: TeamMatchStatRecord[];
+  awayOverallRows: TeamMatchStatRecord[];
   homeStanding?: TeamStandingSnapshot | null;
   awayStanding?: TeamStandingSnapshot | null;
   h2h: H2HSummary;
-  partialData: boolean;
 }): MatchStatsResponse {
   const targetSlug = params.leagueSlug.toLowerCase();
 
-  const homeCompetitionMatches = params.homeOverallMatches.filter(
-    (m) => m.leagueSlug.toLowerCase() === targetSlug
+  const homeCompetitionRows = params.homeOverallRows.filter(
+    (r) => r.leagueSlug.toLowerCase() === targetSlug
   );
-  const awayCompetitionMatches = params.awayOverallMatches.filter(
-    (m) => m.leagueSlug.toLowerCase() === targetSlug
+  const awayCompetitionRows = params.awayOverallRows.filter(
+    (r) => r.leagueSlug.toLowerCase() === targetSlug
   );
 
-  const competitionHome = computeTeamScopeStats(
-    homeCompetitionMatches,
+  const competitionHome = computeTeamScopeStatsFromRecords(
+    homeCompetitionRows,
     params.homeStanding
   );
-  const competitionAway = computeTeamScopeStats(
-    awayCompetitionMatches,
+  const competitionAway = computeTeamScopeStatsFromRecords(
+    awayCompetitionRows,
     params.awayStanding
   );
 
-  const overallHome = computeTeamScopeStats(params.homeOverallMatches, null);
-  const overallAway = computeTeamScopeStats(params.awayOverallMatches, null);
+  const overallHome = computeTeamScopeStatsFromRecords(
+    params.homeOverallRows,
+    null
+  );
+  const overallAway = computeTeamScopeStatsFromRecords(
+    params.awayOverallRows,
+    null
+  );
 
   const autoFallbackToOverall =
     competitionHome.played === 0 &&
@@ -816,7 +961,6 @@ export function buildMatchStatsPayload(params: {
     awayTeamId: params.awayTeamId,
     defaultScope: autoFallbackToOverall ? "overall" : "competition",
     autoFallbackToOverall,
-    partialData: params.partialData,
     competition: {
       home: competitionHome,
       away: competitionAway,

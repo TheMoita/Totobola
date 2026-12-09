@@ -1,8 +1,11 @@
 import {
   boolean,
+  index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
+  real,
   serial,
   text,
   timestamp,
@@ -102,6 +105,8 @@ export const matches = pgTable(
       .references(() => leaguesConfig.slug),
     homeTeam: text("home_team").notNull(),
     awayTeam: text("away_team").notNull(),
+    homeTeamId: text("home_team_id"),
+    awayTeamId: text("away_team_id"),
     homeLogo: text("home_logo"),
     awayLogo: text("away_logo"),
     kickoffUtc: timestamp("kickoff_utc", { withTimezone: true }).notNull(),
@@ -203,6 +208,66 @@ export const roundReminders = pgTable(
   ]
 );
 
+export const teamMatchStats = pgTable(
+  "team_match_stats",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    espnEventId: text("espn_event_id").notNull(),
+    leagueSlug: text("league_slug").notNull(),
+    competitionType: text("competition_type").notNull(),
+    season: text("season").notNull(),
+    matchDate: timestamp("match_date", { withTimezone: true }).notNull(),
+    teamId: text("team_id").notNull(),
+    teamName: text("team_name").notNull(),
+    opponentId: text("opponent_id").notNull(),
+    opponentName: text("opponent_name").notNull(),
+    isHome: boolean("is_home").notNull(),
+    goalsFor: integer("goals_for").notNull(),
+    goalsAgainst: integer("goals_against").notNull(),
+    result: text("result").notNull(),
+    possessionPct: real("possession_pct"),
+    totalShots: integer("total_shots"),
+    shotsOnTarget: integer("shots_on_target"),
+    blockedShots: integer("blocked_shots"),
+    shotPct: real("shot_pct"),
+    corners: integer("corners"),
+    offsides: integer("offsides"),
+    fouls: integer("fouls"),
+    yellowCards: integer("yellow_cards"),
+    redCards: integer("red_cards"),
+    saves: integer("saves"),
+    passPct: real("pass_pct"),
+    accuratePasses: integer("accurate_passes"),
+    totalPasses: integer("total_passes"),
+    totalTackles: integer("total_tackles"),
+    effectiveTackles: integer("effective_tackles"),
+    penaltyGoals: integer("penalty_goals"),
+    penaltyShots: integer("penalty_shots"),
+  },
+  (table) => [
+    uniqueIndex("team_match_stats_event_team_idx").on(
+      table.espnEventId,
+      table.teamId
+    ),
+    index("team_match_stats_team_season_idx").on(table.teamId, table.season),
+    index("team_match_stats_team_league_season_idx").on(
+      table.teamId,
+      table.leagueSlug,
+      table.season
+    ),
+    index("team_match_stats_match_date_idx").on(table.matchDate),
+  ]
+);
+
+export const matchPreviewCache = pgTable("match_preview_cache", {
+  espnEventId: text("espn_event_id").primaryKey(),
+  h2hJson: jsonb("h2h_json").notNull(),
+  standingsJson: jsonb("standings_json").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Season = typeof seasons.$inferSelect;
 export type LeagueConfig = typeof leaguesConfig.$inferSelect;
@@ -214,3 +279,6 @@ export type PredictionItem = typeof predictionItems.$inferSelect;
 export type SyncLog = typeof syncLogs.$inferSelect;
 export type PushSubscriptionRow = typeof pushSubscriptions.$inferSelect;
 export type RoundReminderRow = typeof roundReminders.$inferSelect;
+export type TeamMatchStatRow = typeof teamMatchStats.$inferSelect;
+export type NewTeamMatchStatRow = typeof teamMatchStats.$inferInsert;
+export type MatchPreviewCacheRow = typeof matchPreviewCache.$inferSelect;

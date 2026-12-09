@@ -303,6 +303,8 @@ export async function generateRoundForCategory(
       leagueSlug: m.leagueSlug,
       homeTeam: m.homeTeam,
       awayTeam: m.awayTeam,
+      homeTeamId: m.homeTeamId,
+      awayTeamId: m.awayTeamId,
       homeLogo: m.homeLogo,
       awayLogo: m.awayLogo,
       kickoffUtc: m.kickoffUtc,

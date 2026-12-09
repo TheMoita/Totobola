@@ -76,6 +76,8 @@ export async function POST(
         awayTeam: parsed.data.awayTeam,
         kickoffUtc: newKickoff,
         espnEventId: newEventId,
+        homeTeamId: null,
+        awayTeamId: null,
         homeLogo: parsed.data.homeLogo ?? null,
         awayLogo: parsed.data.awayLogo ?? null,
         status: "SCHEDULED",

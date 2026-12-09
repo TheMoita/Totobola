@@ -1,299 +1,334 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildMatchStatsPayload,
-  computeTeamScopeStats,
-  extractFallbackMatchesFromLastFive,
+  buildMatchStatsFromDbRows,
+  computeTeamScopeStatsFromRecords,
+  extractBoxscoreRowsFromSummary,
   extractHeadToHead,
   extractSummaryMeta,
-  extractTeamScheduleMatches,
-  type TeamCompletedMatch,
+  type TeamMatchStatRecord,
 } from "@/lib/match-stats";
 
-function makeCompletedMatch(
-  overrides: Partial<TeamCompletedMatch> & {
-    eventId: string;
-    dateUtc: string;
+function makeStatRow(
+  overrides: Partial<TeamMatchStatRecord> & {
+    espnEventId: string;
+    matchDate: string | Date;
     goalsFor: number;
     goalsAgainst: number;
   }
-): TeamCompletedMatch {
+): TeamMatchStatRecord {
   const result =
     overrides.goalsFor > overrides.goalsAgainst
       ? "W"
       : overrides.goalsFor < overrides.goalsAgainst
         ? "L"
         : "D";
+
   return {
     leagueSlug: "por.1",
-    competitionName: "Liga Portugal",
+    competitionType: "LEAGUE",
+    season: "2026-27",
+    teamId: "1929",
+    teamName: "Benfica",
+    opponentId: "2994",
+    opponentName: "Braga",
     isHome: true,
-    opponentName: "Adversário",
     result,
+    possessionPct: null,
+    totalShots: null,
+    shotsOnTarget: null,
+    blockedShots: null,
+    shotPct: null,
+    corners: null,
+    offsides: null,
+    fouls: null,
+    yellowCards: null,
+    redCards: null,
+    saves: null,
+    passPct: null,
+    accuratePasses: null,
+    totalPasses: null,
+    totalTackles: null,
+    effectiveTackles: null,
+    penaltyGoals: null,
+    penaltyShots: null,
     ...overrides,
   };
 }
 
-describe("Match Stats pure calculation & ESPN parsers", () => {
-  it("computes averages, consistency percentages, last 5 form, and home/away splits accurately", () => {
-    const matches: TeamCompletedMatch[] = [
-      // Home: 3-0 W (clean sheet, scored, over 2.5, no BTTS)
-      makeCompletedMatch({
-        eventId: "6",
-        dateUtc: "2026-12-06T18:00:00Z",
+describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => {
+  it("computes goals, splits, and nullable boxscore averages ignoring null cup rows", () => {
+    const rows: TeamMatchStatRecord[] = [
+      // League home game with full boxscore
+      makeStatRow({
+        espnEventId: "101",
+        leagueSlug: "por.1",
+        competitionType: "LEAGUE",
+        matchDate: "2026-12-06T18:00:00Z",
         isHome: true,
         opponentName: "Braga",
         goalsFor: 3,
         goalsAgainst: 0,
+        possessionPct: 60,
+        totalShots: 18,
+        shotsOnTarget: 8,
+        blockedShots: 4,
+        shotPct: 44.4,
+        corners: 7,
+        offsides: 2,
+        fouls: 10,
+        yellowCards: 1,
+        redCards: 0,
+        saves: 2,
+        passPct: 86,
+        accuratePasses: 430,
+        totalPasses: 500,
+        penaltyGoals: 1,
+        penaltyShots: 1,
       }),
-      // Away: 2-1 W (scored, over 2.5, BTTS)
-      makeCompletedMatch({
-        eventId: "5",
-        dateUtc: "2026-11-29T18:00:00Z",
+      // Cup away game WITHOUT boxscore (all boxscore columns null — must NOT drag averages toward 0!)
+      makeStatRow({
+        espnEventId: "102",
+        leagueSlug: "por.taca.portugal",
+        competitionType: "CUP",
+        matchDate: "2026-11-22T18:00:00Z",
         isHome: false,
-        opponentName: "Porto",
+        opponentName: "Chaves",
         goalsFor: 2,
         goalsAgainst: 1,
+        possessionPct: null,
+        totalShots: null,
+        shotsOnTarget: null,
+        corners: null,
+        passPct: null,
+        yellowCards: null,
+        redCards: null,
       }),
-      // Home: 1-1 D (scored, BTTS, under 2.5)
-      makeCompletedMatch({
-        eventId: "4",
-        dateUtc: "2026-11-22T18:00:00Z",
+      // UCL home game with full boxscore
+      makeStatRow({
+        espnEventId: "103",
+        leagueSlug: "uefa.champions",
+        competitionType: "EUROPEAN",
+        matchDate: "2026-11-05T20:00:00Z",
         isHome: true,
-        opponentName: "Sporting",
+        opponentName: "Ajax",
         goalsFor: 1,
         goalsAgainst: 1,
-      }),
-      // Away: 0-2 L (no score, no clean sheet, under 2.5, no BTTS)
-      makeCompletedMatch({
-        eventId: "3",
-        dateUtc: "2026-11-15T18:00:00Z",
-        isHome: false,
-        opponentName: "Vitória",
-        goalsFor: 0,
-        goalsAgainst: 2,
-      }),
-      // Home: 2-0 W (clean sheet, scored, under 2.5)
-      makeCompletedMatch({
-        eventId: "2",
-        dateUtc: "2026-11-08T18:00:00Z",
-        isHome: true,
-        opponentName: "Estoril",
-        goalsFor: 2,
-        goalsAgainst: 0,
-      }),
-      // Away: 0-0 D (clean sheet, no score) — 6th newest, excluded from lastFive
-      makeCompletedMatch({
-        eventId: "1",
-        dateUtc: "2026-11-01T18:00:00Z",
-        isHome: false,
-        opponentName: "Rio Ave",
-        goalsFor: 0,
-        goalsAgainst: 0,
+        possessionPct: 50,
+        totalShots: 12,
+        shotsOnTarget: 4,
+        blockedShots: 2,
+        shotPct: 33.3,
+        corners: 5,
+        offsides: 0,
+        fouls: 14,
+        yellowCards: 3,
+        redCards: 1,
+        saves: 4,
+        passPct: 82,
+        accuratePasses: 328,
+        totalPasses: 400,
+        penaltyGoals: 0,
+        penaltyShots: 0,
       }),
     ];
 
-    const stats = computeTeamScopeStats(matches, {
+    const stats = computeTeamScopeStatsFromRecords(rows, {
       teamId: "1929",
       rank: 2,
       points: 34,
     });
 
-    expect(stats.played).toBe(6);
-    expect(stats.wins).toBe(3);
-    expect(stats.draws).toBe(2);
-    expect(stats.losses).toBe(1);
-    expect(stats.winPct).toBe(50);
-    expect(stats.rank).toBe(2);
-    expect(stats.points).toBe(34);
-
-    // Total GF = 8 (1.33/j), GA = 4 (0.67/j), GD = +4
-    expect(stats.goalsFor).toBe(8);
-    expect(stats.goalsForPerGame).toBe(1.33);
-    expect(stats.goalsAgainst).toBe(4);
-    expect(stats.goalsAgainstPerGame).toBe(0.67);
+    expect(stats.played).toBe(3);
+    expect(stats.wins).toBe(2);
+    expect(stats.draws).toBe(1);
+    expect(stats.losses).toBe(0);
+    expect(stats.winPct).toBe(67);
+    expect(stats.goalsFor).toBe(6);
+    expect(stats.goalsAgainst).toBe(2);
     expect(stats.goalDifference).toBe(4);
+    expect(stats.cleanSheets).toBe(1);
+    expect(stats.cleanSheetsPct).toBe(33);
+    expect(stats.scoredMatches).toBe(3);
+    expect(stats.scoredMatchesPct).toBe(100);
+    // Over 2.5: 3-0 (3), 2-1 (3) -> 2/3 = 67%
+    expect(stats.over25Pct).toBe(67);
+    // BTTS: 2-1, 1-1 -> 2/3 = 67%
+    expect(stats.bttsPct).toBe(67);
 
-    // Clean sheets: matches #6, #2, #1 -> 3/6 = 50%
-    expect(stats.cleanSheets).toBe(3);
-    expect(stats.cleanSheetsPct).toBe(50);
-    // Scored matches: #6, #5, #4, #2 -> 4/6 = 67%
-    expect(stats.scoredMatches).toBe(4);
-    expect(stats.scoredMatchesPct).toBe(67);
-    // Over 2.5: #6 (3), #5 (3) -> 2/6 = 33%
-    expect(stats.over25Count).toBe(2);
-    expect(stats.over25Pct).toBe(33);
-    // BTTS: #5 (2-1), #4 (1-1) -> 2/6 = 33%
-    expect(stats.bttsCount).toBe(2);
-    expect(stats.bttsPct).toBe(33);
+    // Boxscore averages MUST divide by 2 (non-null games), NOT 3!
+    expect(stats.boxscoreSampleCount).toBe(2);
+    expect(stats.avgPossessionPct).toBe(55);
+    expect(stats.avgTotalShots).toBe(15);
+    expect(stats.avgShotsOnTarget).toBe(6);
+    expect(stats.avgCorners).toBe(6);
+    expect(stats.avgPassPct).toBe(84);
+    expect(stats.avgFouls).toBe(12);
+    expect(stats.avgYellowCards).toBe(2);
+    expect(stats.totalRedCards).toBe(1);
+    expect(stats.totalPenaltyGoals).toBe(1);
+    expect(stats.totalPenaltyShots).toBe(1);
 
-    // Last 5 newest-first
-    expect(stats.lastFive).toHaveLength(5);
-    expect(stats.lastFive.map((r) => r.result)).toEqual(["W", "W", "D", "L", "W"]);
-    expect(stats.lastFive[0]).toMatchObject({
-      eventId: "6",
-      opponentName: "Braga",
-      scoreLabel: "3-0",
-      isHome: true,
-    });
-
-    // Home split: #6 (3-0), #4 (1-1), #2 (2-0) => 3j, 2-1-0, GF=6 (2/j), GA=1 (0.33/j)
-    expect(stats.homeSplit).toEqual({
-      played: 3,
-      wins: 2,
-      draws: 1,
-      losses: 0,
-      goalsFor: 6,
-      goalsAgainst: 1,
-      goalsForPerGame: 2,
-      goalsAgainstPerGame: 0.33,
-    });
-
-    // Away split: #5 (2-1), #3 (0-2), #1 (0-0) => 3j, 1-1-1, GF=2 (0.67/j), GA=3 (1/j)
-    expect(stats.awaySplit).toEqual({
-      played: 3,
+    // Home split: #101 & #103
+    expect(stats.homeSplit).toMatchObject({
+      played: 2,
       wins: 1,
       draws: 1,
-      losses: 1,
-      goalsFor: 2,
-      goalsAgainst: 3,
-      goalsForPerGame: 0.67,
+      losses: 0,
+      goalsForPerGame: 2,
+      goalsAgainstPerGame: 0.5,
+      avgPossessionPct: 55,
+      avgTotalShots: 15,
+    });
+
+    // Away split: #102 only (all boxscore fields null -> null averages)
+    expect(stats.awaySplit).toMatchObject({
+      played: 1,
+      wins: 1,
+      draws: 0,
+      losses: 0,
+      goalsForPerGame: 2,
       goalsAgainstPerGame: 1,
+      avgPossessionPct: null,
+      avgTotalShots: null,
     });
   });
 
-  it("filters official current-season schedule matches and excludes friendlies & uncompleted fixtures", () => {
-    const rawSchedule = {
-      season: { year: 2026 },
-      events: [
-        {
-          id: "m-league",
-          date: "2026-12-05T15:30Z",
-          season: { year: 2026 },
-          league: { slug: "por.1", shortName: "Liga Portugal" },
-          competitions: [
-            {
-              status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
-              competitors: [
-                {
-                  homeAway: "home",
-                  score: { value: 0, displayValue: "0" },
-                  team: { id: "3472", shortDisplayName: "Nacional" },
-                },
-                {
-                  homeAway: "away",
-                  score: { value: 4, displayValue: "4" },
-                  team: { id: "1929", shortDisplayName: "Benfica" },
-                },
-              ],
-            },
-          ],
-        },
-        {
-          id: "m-ucl",
-          date: "2026-11-26T20:00Z",
-          season: { year: 2026 },
-          league: { slug: "uefa.europa", name: "UEFA Europa League" },
-          competitions: [
-            {
-              status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
-              competitors: [
-                {
-                  homeAway: "home",
-                  score: "2",
-                  team: { id: "1929", shortDisplayName: "Benfica" },
-                },
-                {
-                  homeAway: "away",
-                  score: "1",
-                  team: { id: "100", shortDisplayName: "Nice" },
-                },
-              ],
-            },
-          ],
-        },
-        {
-          id: "m-friendly",
-          date: "2026-07-15T19:00Z",
-          season: { year: 2026 },
-          league: { slug: "club.friendly", name: "Club Friendly" },
-          competitions: [
-            {
-              status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
-              competitors: [
-                { homeAway: "home", score: { value: 5 }, team: { id: "1929", shortDisplayName: "Benfica" } },
-                { homeAway: "away", score: { value: 0 }, team: { id: "999", shortDisplayName: "Farense" } },
-              ],
-            },
-          ],
-        },
-        {
-          id: "m-scheduled",
-          date: "2026-12-20T19:00Z",
-          season: { year: 2026 },
-          league: { slug: "por.1", shortName: "Liga Portugal" },
-          competitions: [
-            {
-              status: { type: { name: "STATUS_SCHEDULED", state: "pre", completed: false } },
-              competitors: [
-                { homeAway: "home", team: { id: "1929", shortDisplayName: "Benfica" } },
-                { homeAway: "away", team: { id: "2994", shortDisplayName: "Braga" } },
-              ],
-            },
-          ],
-        },
-        {
-          id: "m-prev-season",
-          date: "2026-05-10T18:00Z",
-          season: { year: 2025 },
-          league: { slug: "por.1", shortName: "Liga Portugal" },
-          competitions: [
-            {
-              status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
-              competitors: [
-                { homeAway: "home", score: { value: 1 }, team: { id: "1929", shortDisplayName: "Benfica" } },
-                { homeAway: "away", score: { value: 1 }, team: { id: "2994", shortDisplayName: "Braga" } },
-              ],
-            },
-          ],
-        },
-      ],
+  it("extracts 2 boxscore rows from /summary and preserves null when cup boxscore is absent", () => {
+    const summaryWithBoxscore = {
+      header: {
+        season: { year: 2026 },
+        competitions: [
+          {
+            date: "2026-12-06T20:00Z",
+            status: { type: { name: "STATUS_FULL_TIME", state: "post", completed: true } },
+            competitors: [
+              {
+                homeAway: "home",
+                score: "2",
+                team: { id: "1929", shortDisplayName: "Benfica" },
+              },
+              {
+                homeAway: "away",
+                score: "1",
+                team: { id: "2994", shortDisplayName: "Braga" },
+              },
+            ],
+          },
+        ],
+      },
+      boxscore: {
+        teams: [
+          {
+            team: { id: "1929" },
+            statistics: [
+              { name: "possessionPct", displayValue: "58.4" },
+              { name: "totalShots", displayValue: "16" },
+              { name: "shotsOnTarget", displayValue: "6" },
+              { name: "wonCorners", displayValue: "8" },
+              { name: "foulsCommitted", displayValue: "11" },
+              { name: "yellowCards", displayValue: "2" },
+              { name: "redCards", displayValue: "0" },
+              { name: "saves", displayValue: "3" },
+              { name: "accuratePasses", displayValue: "410" },
+              { name: "totalPasses", displayValue: "480" },
+              { name: "passPct", displayValue: "85.4" },
+            ],
+          },
+          {
+            team: { id: "2994" },
+            statistics: [
+              { name: "possessionPct", displayValue: "41.6" },
+              { name: "totalShots", displayValue: "9" },
+              { name: "shotsOnTarget", displayValue: "4" },
+              { name: "wonCorners", displayValue: "3" },
+              { name: "foulsCommitted", displayValue: "15" },
+              { name: "yellowCards", displayValue: "4" },
+              { name: "redCards", displayValue: "1" },
+              { name: "saves", displayValue: "4" },
+              { name: "accuratePasses", displayValue: "260" },
+              { name: "totalPasses", displayValue: "350" },
+              { name: "passPct", displayValue: "74.3" },
+            ],
+          },
+        ],
+      },
     };
 
-    const parsed = extractTeamScheduleMatches(rawSchedule, "1929", 2026);
-    expect(parsed).toHaveLength(2);
-    expect(parsed.map((m) => m.eventId)).toEqual(["m-league", "m-ucl"]);
-    expect(parsed[0]).toMatchObject({
-      isHome: false,
-      opponentName: "Nacional",
-      goalsFor: 4,
-      goalsAgainst: 0,
-      result: "W",
+    const rows = extractBoxscoreRowsFromSummary(summaryWithBoxscore, {
+      espnEventId: "7001",
+      leagueSlug: "por.1",
+      competitionType: "LEAGUE",
     });
+
+    expect(rows).toHaveLength(2);
+    expect(rows?.[0]).toMatchObject({
+      espnEventId: "7001",
+      teamId: "1929",
+      opponentId: "2994",
+      isHome: true,
+      goalsFor: 2,
+      goalsAgainst: 1,
+      result: "W",
+      possessionPct: 58.4,
+      totalShots: 16,
+      shotsOnTarget: 6,
+      corners: 8,
+      passPct: 85.4,
+      accuratePasses: 410,
+      totalPasses: 480,
+    });
+    expect(rows?.[1]).toMatchObject({
+      teamId: "2994",
+      isHome: false,
+      goalsFor: 1,
+      goalsAgainst: 2,
+      result: "L",
+      redCards: 1,
+    });
+
+    // Empty boxscore (e.g. Coupe de France / Taça de Portugal early round)
+    const summaryWithoutBoxscore = {
+      header: summaryWithBoxscore.header,
+      boxscore: { teams: [] },
+    };
+    const cupRows = extractBoxscoreRowsFromSummary(summaryWithoutBoxscore, {
+      espnEventId: "7002",
+      leagueSlug: "fra.coupe_de_france",
+      competitionType: "CUP",
+    });
+    expect(cupRows).toHaveLength(2);
+    expect(cupRows?.[0].goalsFor).toBe(2);
+    expect(cupRows?.[0].possessionPct).toBeNull();
+    expect(cupRows?.[0].totalShots).toBeNull();
+    expect(cupRows?.[0].corners).toBeNull();
+    expect(cupRows?.[0].passPct).toBeNull();
   });
 
-  it("separates competition vs overall scopes and falls back automatically to overall when competition has 0 matches", () => {
-    const uclOnlyHome = [
-      makeCompletedMatch({
-        eventId: "ucl-1",
-        dateUtc: "2026-09-17T20:00:00Z",
+  it("separates competition vs overall scopes and falls back to overall when competition has 0 matches", () => {
+    const homeRows: TeamMatchStatRecord[] = [
+      makeStatRow({
+        espnEventId: "ucl-1",
         leagueSlug: "uefa.champions",
-        competitionName: "Champions League",
+        competitionType: "EUROPEAN",
+        matchDate: "2026-09-17T20:00:00Z",
         goalsFor: 2,
         goalsAgainst: 0,
       }),
     ];
-    const domesticOnlyAway = [
-      makeCompletedMatch({
-        eventId: "dom-1",
-        dateUtc: "2026-09-14T18:00:00Z",
+    const awayRows: TeamMatchStatRecord[] = [
+      makeStatRow({
+        espnEventId: "eng-1",
         leagueSlug: "eng.1",
-        competitionName: "Premier League",
+        competitionType: "LEAGUE",
+        teamId: "359",
+        teamName: "Arsenal",
+        matchDate: "2026-09-14T18:00:00Z",
         goalsFor: 1,
         goalsAgainst: 2,
       }),
     ];
 
-    const fallbackPayload = buildMatchStatsPayload({
+    const fallbackPayload = buildMatchStatsFromDbRows({
       matchId: "m-uuid",
       espnEventId: "401999",
       leagueSlug: "por.1",
@@ -302,47 +337,42 @@ describe("Match Stats pure calculation & ESPN parsers", () => {
       awayTeam: "Arsenal",
       homeTeamId: "1929",
       awayTeamId: "359",
-      homeOverallMatches: uclOnlyHome,
-      awayOverallMatches: domesticOnlyAway,
-      homeStanding: { teamId: "1929", rank: null, points: null },
+      homeOverallRows: homeRows,
+      awayOverallRows: awayRows,
+      homeStanding: null,
       awayStanding: null,
       h2h: { totalMatches: 0, homeTeamWins: 0, draws: 0, awayTeamWins: 0, matches: [] },
-      partialData: false,
     });
 
-    expect(fallbackPayload.competition.home.played).toBe(0);
-    expect(fallbackPayload.competition.away.played).toBe(0);
-    expect(fallbackPayload.overall.home.played).toBe(1);
-    expect(fallbackPayload.overall.away.played).toBe(1);
     expect(fallbackPayload.defaultScope).toBe("overall");
     expect(fallbackPayload.autoFallbackToOverall).toBe(true);
-    expect(fallbackPayload.leagueShortName).toBe("Liga Portugal");
+    expect(fallbackPayload.competition.home.played).toBe(0);
+    expect(fallbackPayload.overall.home.played).toBe(1);
 
-    // When competition HAS matches, defaultScope stays "competition"
-    const normalPayload = buildMatchStatsPayload({
+    const normalPayload = buildMatchStatsFromDbRows({
       matchId: "m-uuid-2",
       espnEventId: "401888",
       leagueSlug: "por.1",
       leagueName: "Liga Portugal",
       homeTeam: "Benfica",
-      awayTeam: "Braga",
+      awayTeam: "Arsenal",
       homeTeamId: "1929",
-      awayTeamId: "2994",
-      homeOverallMatches: [
-        ...uclOnlyHome,
-        makeCompletedMatch({
-          eventId: "por-1",
-          dateUtc: "2026-10-01T20:00:00Z",
+      awayTeamId: "359",
+      homeOverallRows: [
+        ...homeRows,
+        makeStatRow({
+          espnEventId: "por-1",
           leagueSlug: "por.1",
+          competitionType: "LEAGUE",
+          matchDate: "2026-10-01T20:00:00Z",
           goalsFor: 3,
           goalsAgainst: 1,
         }),
       ],
-      awayOverallMatches: domesticOnlyAway,
+      awayOverallRows: awayRows,
       homeStanding: { teamId: "1929", rank: 2, points: 34 },
-      awayStanding: { teamId: "2994", rank: 6, points: 21 },
+      awayStanding: null,
       h2h: { totalMatches: 0, homeTeamWins: 0, draws: 0, awayTeamWins: 0, matches: [] },
-      partialData: false,
     });
 
     expect(normalPayload.defaultScope).toBe("competition");
@@ -353,7 +383,7 @@ describe("Match Stats pure calculation & ESPN parsers", () => {
     expect(normalPayload.overall.home.rank).toBeNull();
   });
 
-  it("extracts H2H from ESPN seasonseries, handles empty H2H cleanly, and supports lastFive fallback", () => {
+  it("extracts H2H from ESPN seasonseries & standings metadata and handles empty H2H", () => {
     const rawSummary = {
       header: {
         season: { year: 2026 },
@@ -377,14 +407,6 @@ describe("Match Stats pure calculation & ESPN parsers", () => {
                   stats: [
                     { name: "rank", value: 2 },
                     { name: "points", value: 34 },
-                  ],
-                },
-                {
-                  id: "2994",
-                  team: "Braga",
-                  stats: [
-                    { name: "rank", value: 6 },
-                    { name: "points", value: 21 },
                   ],
                 },
               ],
@@ -442,29 +464,11 @@ describe("Match Stats pure calculation & ESPN parsers", () => {
           ],
         },
       ],
-      lastFiveGames: [
-        {
-          team: { id: "1929", displayName: "Benfica" },
-          events: [
-            {
-              id: "lf-1",
-              gameDate: "2026-12-01T20:00Z",
-              homeTeamId: "1929",
-              awayTeamId: "21610",
-              homeTeamScore: "3",
-              awayTeamScore: "1",
-              leagueName: "Liga Portugal",
-              opponent: { displayName: "Estrela" },
-            },
-          ],
-        },
-      ],
     };
 
     const meta = extractSummaryMeta(rawSummary);
     expect(meta.homeTeamId).toBe("1929");
     expect(meta.awayTeamId).toBe("2994");
-    expect(meta.seasonYear).toBe(2026);
     expect(meta.standingsByTeamId.get("1929")).toEqual({
       teamId: "1929",
       rank: 2,
@@ -485,17 +489,6 @@ describe("Match Stats pure calculation & ESPN parsers", () => {
       draws: 0,
       awayTeamWins: 0,
       matches: [],
-    });
-
-    const fallbackMatches = extractFallbackMatchesFromLastFive(rawSummary, "1929");
-    expect(fallbackMatches).toHaveLength(1);
-    expect(fallbackMatches[0]).toMatchObject({
-      eventId: "lf-1",
-      isHome: true,
-      opponentName: "Estrela",
-      goalsFor: 3,
-      goalsAgainst: 1,
-      result: "W",
     });
   });
 });

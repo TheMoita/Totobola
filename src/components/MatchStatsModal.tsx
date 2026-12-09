@@ -1,6 +1,14 @@
 "use client";
 
-import { AlertCircle, RefreshCw, Shield, Swords, Trophy, X } from "lucide-react";
+import {
+  Activity,
+  AlertCircle,
+  RefreshCw,
+  Shield,
+  Swords,
+  Trophy,
+  X,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -8,6 +16,7 @@ import {
   type MatchStatsResponse,
   type RecentMatchStat,
   type StatsScope,
+  type TeamScopeStats,
 } from "@/lib/match-stats";
 import type { SerializedMatch } from "@/lib/services/privacy";
 import { TeamLogo } from "./TeamLogo";
@@ -82,6 +91,20 @@ function getFormBadgeClass(result: RecentMatchStat["result"]): string {
   return "bg-[#DC2626] text-white";
 }
 
+function formatNullableStat(
+  val: number | null,
+  decimals = 1,
+  suffix = ""
+): string {
+  if (val === null || !Number.isFinite(val)) return "—";
+  return `${val.toFixed(decimals)}${suffix}`;
+}
+
+function formatNullableInt(val: number | null): string {
+  if (val === null || !Number.isFinite(val)) return "—";
+  return String(Math.trunc(val));
+}
+
 function ComparisonStatRow({
   label,
   homeLabel,
@@ -93,8 +116,8 @@ function ComparisonStatRow({
   label: string;
   homeLabel: string;
   awayLabel: string;
-  homeNumeric?: number;
-  awayNumeric?: number;
+  homeNumeric?: number | null;
+  awayNumeric?: number | null;
   showBar?: boolean;
 }) {
   const h = Math.max(0, homeNumeric ?? 0);
@@ -143,6 +166,139 @@ function ComparisonStatRow({
   );
 }
 
+interface BoxscoreRowDef {
+  key: string;
+  label: string;
+  homeLabel: string;
+  awayLabel: string;
+  homeNumeric: number | null;
+  awayNumeric: number | null;
+  hasAnyData: boolean;
+}
+
+function buildBoxscoreRows(
+  home: TeamScopeStats,
+  away: TeamScopeStats
+): BoxscoreRowDef[] {
+  const candidates: Array<{
+    key: string;
+    label: string;
+    homeVal: number | null;
+    awayVal: number | null;
+    format: (v: number | null) => string;
+  }> = [
+    {
+      key: "possession",
+      label: "Posse de Bola",
+      homeVal: home.avgPossessionPct,
+      awayVal: away.avgPossessionPct,
+      format: (v) => formatNullableStat(v, 1, "%"),
+    },
+    {
+      key: "totalShots",
+      label: "Remates / jogo",
+      homeVal: home.avgTotalShots,
+      awayVal: away.avgTotalShots,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "shotsOnTarget",
+      label: "Remates à Baliza / j",
+      homeVal: home.avgShotsOnTarget,
+      awayVal: away.avgShotsOnTarget,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "shotPct",
+      label: "Precisão de Remate",
+      homeVal: home.avgShotPct,
+      awayVal: away.avgShotPct,
+      format: (v) => formatNullableStat(v, 1, "%"),
+    },
+    {
+      key: "corners",
+      label: "Cantos / jogo",
+      homeVal: home.avgCorners,
+      awayVal: away.avgCorners,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "passPct",
+      label: "Precisão de Passe",
+      homeVal: home.avgPassPct,
+      awayVal: away.avgPassPct,
+      format: (v) => formatNullableStat(v, 1, "%"),
+    },
+    {
+      key: "offsides",
+      label: "Foras de Jogo / j",
+      homeVal: home.avgOffsides,
+      awayVal: away.avgOffsides,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "saves",
+      label: "Defesas / jogo",
+      homeVal: home.avgSaves,
+      awayVal: away.avgSaves,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "fouls",
+      label: "Faltas / jogo",
+      homeVal: home.avgFouls,
+      awayVal: away.avgFouls,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "yellowCards",
+      label: "Amarelos / jogo",
+      homeVal: home.avgYellowCards,
+      awayVal: away.avgYellowCards,
+      format: (v) => formatNullableStat(v, 1),
+    },
+    {
+      key: "redCards",
+      label: "Vermelhos (total)",
+      homeVal: home.totalRedCards,
+      awayVal: away.totalRedCards,
+      format: formatNullableInt,
+    },
+  ];
+
+  const rows: BoxscoreRowDef[] = candidates
+    .filter((c) => c.homeVal !== null || c.awayVal !== null)
+    .map((c) => ({
+      key: c.key,
+      label: c.label,
+      homeLabel: c.format(c.homeVal),
+      awayLabel: c.format(c.awayVal),
+      homeNumeric: c.homeVal,
+      awayNumeric: c.awayVal,
+      hasAnyData: true,
+    }));
+
+  if (home.totalPenaltyShots !== null || away.totalPenaltyShots !== null) {
+    rows.push({
+      key: "penalties",
+      label: "Penáltis (conv./bat.)",
+      homeLabel:
+        home.totalPenaltyShots !== null
+          ? `${home.totalPenaltyGoals ?? 0}/${home.totalPenaltyShots}`
+          : "—",
+      awayLabel:
+        away.totalPenaltyShots !== null
+          ? `${away.totalPenaltyGoals ?? 0}/${away.totalPenaltyShots}`
+          : "—",
+      homeNumeric: home.totalPenaltyShots,
+      awayNumeric: away.totalPenaltyShots,
+      hasAnyData: true,
+    });
+  }
+
+  return rows;
+}
+
 function StatsSkeleton() {
   return (
     <div className="space-y-4 animate-pulse" aria-label="A carregar estatísticas">
@@ -175,7 +331,7 @@ function StatsSkeleton() {
         ))}
       </div>
 
-      <div className="h-24 rounded-2xl border border-neutral-100 bg-neutral-50" />
+      <div className="h-28 rounded-2xl border border-neutral-100 bg-neutral-50" />
     </div>
   );
 }
@@ -195,7 +351,6 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
     setMounted(true);
   }, []);
 
-  // Lock background scroll while modal is open
   useEffect(() => {
     if (!match) return;
     const previousOverflow = document.body.style.overflow;
@@ -205,7 +360,6 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
     };
   }, [match]);
 
-  // Close with Escape key
   useEffect(() => {
     if (!match) return;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -294,6 +448,9 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
           : scopeStats.away.lastFive[selectedForm.index]) ?? null
       : null;
 
+  const boxscoreRows =
+    homeStats && awayStats ? buildBoxscoreRows(homeStats, awayStats) : [];
+
   return createPortal(
     <div
       role="dialog"
@@ -340,8 +497,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
               <span className="line-clamp-2 text-[13px] font-bold leading-tight text-neutral-900">
                 {match.homeTeam}
               </span>
-              {scope === "competition" &&
-                data?.competition.home.rank !== null &&
+              {data?.competition.home.rank !== null &&
                 data?.competition.home.rank !== undefined && (
                   <span className="tabular-nums text-[10px] font-semibold text-neutral-500">
                     {data.competition.home.rank}.º •{" "}
@@ -378,8 +534,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
               <span className="line-clamp-2 text-[13px] font-bold leading-tight text-neutral-900">
                 {match.awayTeam}
               </span>
-              {scope === "competition" &&
-                data?.competition.away.rank !== null &&
+              {data?.competition.away.rank !== null &&
                 data?.competition.away.rank !== undefined && (
                   <span className="tabular-nums text-[10px] font-semibold text-neutral-500">
                     {data.competition.away.rank}.º •{" "}
@@ -418,15 +573,17 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
             })}
           </div>
 
-          {data?.autoFallbackToOverall && scope === "overall" && (
-            <p className="mt-2 text-center text-[11px] font-medium text-neutral-500">
-              Sem jogos concluídos suficientes em {leagueShort} — a mostrar Época Geral.
+          {scope === "overall" && (
+            <p className="mt-1.5 text-center text-[10px] font-medium text-neutral-500">
+              {data?.autoFallbackToOverall
+                ? `Sem jogos concluídos em ${leagueShort} — a mostrar Liga, Europa e Taças`
+                : "Liga, Europa e Taças (época 2026/27)"}
             </p>
           )}
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 space-y-4 overflow-y-auto px-4 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
+        <div className="flex-1 space-y-3.5 overflow-y-auto px-4 pt-3.5 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]">
           {loading ? (
             <StatsSkeleton />
           ) : error ? (
@@ -446,13 +603,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
             </div>
           ) : data && homeStats && awayStats ? (
             <>
-              {data.partialData && (
-                <p className="rounded-xl bg-[#FEF3C7] px-3 py-1.5 text-center text-[11px] font-medium text-[#92400E]">
-                  Calendário parcial da ESPN — algumas métricas baseiam-se apenas nos jogos recentes.
-                </p>
-              )}
-
-              {/* 1. Recent Form (Last 5) */}
+              {/* 1. Forma Recente (Últimos 5) */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
                 <div className="mb-2.5 flex items-center justify-between">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
@@ -464,7 +615,6 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
-                  {/* Home Form */}
                   <div className="min-w-0">
                     <p className="mb-1.5 truncate text-[11px] font-bold text-neutral-700">
                       {match.homeTeam}
@@ -503,7 +653,6 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                     )}
                   </div>
 
-                  {/* Away Form */}
                   <div className="min-w-0 text-right">
                     <p className="mb-1.5 truncate text-[11px] font-bold text-neutral-700">
                       {match.awayTeam}
@@ -567,13 +716,13 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                 )}
               </section>
 
-              {/* 2. Season Stats Side-by-Side */}
+              {/* 2. Golos & Tendências */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <Trophy className="h-3.5 w-3.5 text-[#C8102E]" />
                     <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
-                      Estatísticas da Época
+                      Golos & Tendências
                     </h3>
                   </div>
                   <div className="flex items-center gap-2 text-[10px] font-bold">
@@ -653,14 +802,6 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                     />
 
                     <ComparisonStatRow
-                      label="Jogos a Marcar"
-                      homeLabel={`${homeStats.scoredMatches} (${homeStats.scoredMatchesPct}%)`}
-                      awayLabel={`${awayStats.scoredMatches} (${awayStats.scoredMatchesPct}%)`}
-                      homeNumeric={homeStats.scoredMatchesPct}
-                      awayNumeric={awayStats.scoredMatchesPct}
-                    />
-
-                    <ComparisonStatRow
                       label="Ambas Marcam"
                       homeLabel={`${homeStats.bttsPct}%`}
                       awayLabel={`${awayStats.bttsPct}%`}
@@ -679,12 +820,42 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                 )}
               </section>
 
-              {/* 3. Home vs Away Split */}
+              {/* 3. Estatísticas de Jogo (Boxscore Médio) */}
+              {boxscoreRows.length > 0 && (
+                <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
+                  <div className="mb-3 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <Activity className="h-3.5 w-3.5 text-[#C8102E]" />
+                      <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
+                        Estatísticas de Jogo
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-medium text-neutral-400">
+                      Média / jogo
+                    </span>
+                  </div>
+
+                  <div className="space-y-3">
+                    {boxscoreRows.map((row) => (
+                      <ComparisonStatRow
+                        key={row.key}
+                        label={row.label}
+                        homeLabel={row.homeLabel}
+                        awayLabel={row.awayLabel}
+                        homeNumeric={row.homeNumeric}
+                        awayNumeric={row.awayNumeric}
+                      />
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* 4. Casa vs. Fora */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
                 <div className="mb-2.5 flex items-center gap-1.5">
                   <Shield className="h-3.5 w-3.5 text-[#C8102E]" />
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
-                    Fator Casa vs. Fora
+                    Casa vs. Fora
                   </h3>
                 </div>
 
@@ -711,6 +882,18 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                       </strong>
                       /j
                     </p>
+                    {(homeStats.homeSplit.avgPossessionPct !== null ||
+                      homeStats.homeSplit.avgTotalShots !== null) && (
+                      <p className="mt-1 text-[10px] tabular-nums text-neutral-500">
+                        {homeStats.homeSplit.avgPossessionPct !== null &&
+                          `Posse ${homeStats.homeSplit.avgPossessionPct.toFixed(0)}%`}
+                        {homeStats.homeSplit.avgPossessionPct !== null &&
+                          homeStats.homeSplit.avgTotalShots !== null &&
+                          " • "}
+                        {homeStats.homeSplit.avgTotalShots !== null &&
+                          `${homeStats.homeSplit.avgTotalShots.toFixed(1)} rem/j`}
+                      </p>
+                    )}
                   </div>
 
                   <div className="rounded-xl border border-neutral-200/70 bg-white p-2.5 text-right">
@@ -735,11 +918,23 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                       </strong>
                       /j
                     </p>
+                    {(awayStats.awaySplit.avgPossessionPct !== null ||
+                      awayStats.awaySplit.avgTotalShots !== null) && (
+                      <p className="mt-1 text-[10px] tabular-nums text-neutral-500">
+                        {awayStats.awaySplit.avgPossessionPct !== null &&
+                          `Posse ${awayStats.awaySplit.avgPossessionPct.toFixed(0)}%`}
+                        {awayStats.awaySplit.avgPossessionPct !== null &&
+                          awayStats.awaySplit.avgTotalShots !== null &&
+                          " • "}
+                        {awayStats.awaySplit.avgTotalShots !== null &&
+                          `${awayStats.awaySplit.avgTotalShots.toFixed(1)} rem/j`}
+                      </p>
+                    )}
                   </div>
                 </div>
               </section>
 
-              {/* 4. Head-to-Head */}
+              {/* 5. Confronto Direto (H2H) */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
                 <div className="mb-2.5 flex items-center gap-1.5">
                   <Swords className="h-3.5 w-3.5 text-[#C8102E]" />
@@ -750,7 +945,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
 
                 {data.h2h.totalMatches === 0 ? (
                   <p className="py-1 text-center text-xs text-neutral-500">
-                    Sem histórico recente de confrontos diretos disponível na ESPN.
+                    Sem confrontos recentes registados.
                   </p>
                 ) : (
                   <div className="space-y-2.5">
