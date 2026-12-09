@@ -12,6 +12,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  computeComparisonBarShares,
   getShortLeagueLabel,
   type MatchStatsResponse,
   type RecentMatchStat,
@@ -112,6 +113,7 @@ function ComparisonStatRow({
   homeNumeric,
   awayNumeric,
   showBar = true,
+  signed = false,
 }: {
   label: string;
   homeLabel: string;
@@ -119,12 +121,13 @@ function ComparisonStatRow({
   homeNumeric?: number | null;
   awayNumeric?: number | null;
   showBar?: boolean;
+  signed?: boolean;
 }) {
-  const h = Math.max(0, homeNumeric ?? 0);
-  const a = Math.max(0, awayNumeric ?? 0);
-  const total = h + a;
-  const homePct = total > 0 ? (h / total) * 100 : 50;
-  const awayPct = 100 - homePct;
+  const { homePct, awayPct, isNeutral } = computeComparisonBarShares(
+    homeNumeric,
+    awayNumeric,
+    { signed }
+  );
 
   return (
     <div className="space-y-1.5">
@@ -132,7 +135,7 @@ function ComparisonStatRow({
         <span className="truncate font-bold tabular-nums text-neutral-900">
           {homeLabel}
         </span>
-        <span className="text-center text-[11px] font-semibold text-neutral-500">
+        <span className="whitespace-nowrap text-center text-[11px] font-semibold text-neutral-500">
           {label}
         </span>
         <span className="truncate text-right font-bold tabular-nums text-neutral-900">
@@ -141,7 +144,7 @@ function ComparisonStatRow({
       </div>
       {showBar && (
         <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-neutral-200">
-          {total === 0 ? (
+          {isNeutral ? (
             <>
               <div className="h-full w-1/2 bg-neutral-300" />
               <div className="h-full w-0.5 shrink-0 bg-white" />
@@ -149,15 +152,21 @@ function ComparisonStatRow({
             </>
           ) : (
             <>
-              <div
-                className="h-full bg-[#C8102E] transition-[width] duration-300"
-                style={{ width: `${homePct}%` }}
-              />
-              <div className="h-full w-0.5 shrink-0 bg-white" />
-              <div
-                className="h-full bg-neutral-700 transition-[width] duration-300"
-                style={{ width: `${awayPct}%` }}
-              />
+              {homePct > 0 && (
+                <div
+                  className="h-full bg-[#C8102E] transition-[width] duration-300"
+                  style={{ width: `${homePct}%` }}
+                />
+              )}
+              {homePct > 0 && awayPct > 0 && (
+                <div className="h-full w-0.5 shrink-0 bg-white" />
+              )}
+              {awayPct > 0 && (
+                <div
+                  className="h-full bg-neutral-700 transition-[width] duration-300"
+                  style={{ width: `${awayPct}%` }}
+                />
+              )}
             </>
           )}
         </div>
@@ -180,6 +189,31 @@ function buildBoxscoreRows(
   home: TeamScopeStats,
   away: TeamScopeStats
 ): BoxscoreRowDef[] {
+  const rows: BoxscoreRowDef[] = [];
+
+  if (home.played > 0 || away.played > 0) {
+    rows.push(
+      {
+        key: "goalsForPerGame",
+        label: "Golos Marcados / jogo",
+        homeLabel: home.goalsForPerGame.toFixed(2),
+        awayLabel: away.goalsForPerGame.toFixed(2),
+        homeNumeric: home.goalsForPerGame,
+        awayNumeric: away.goalsForPerGame,
+        hasAnyData: true,
+      },
+      {
+        key: "goalsAgainstPerGame",
+        label: "Golos Sofridos / jogo",
+        homeLabel: home.goalsAgainstPerGame.toFixed(2),
+        awayLabel: away.goalsAgainstPerGame.toFixed(2),
+        homeNumeric: home.goalsAgainstPerGame,
+        awayNumeric: away.goalsAgainstPerGame,
+        hasAnyData: true,
+      }
+    );
+  }
+
   const candidates: Array<{
     key: string;
     label: string;
@@ -203,7 +237,7 @@ function buildBoxscoreRows(
     },
     {
       key: "shotsOnTarget",
-      label: "Remates à Baliza / j",
+      label: "Remates à Baliza / jogo",
       homeVal: home.avgShotsOnTarget,
       awayVal: away.avgShotsOnTarget,
       format: (v) => formatNullableStat(v, 1),
@@ -231,7 +265,7 @@ function buildBoxscoreRows(
     },
     {
       key: "offsides",
-      label: "Foras de Jogo / j",
+      label: "Foras de Jogo / jogo",
       homeVal: home.avgOffsides,
       awayVal: away.avgOffsides,
       format: (v) => formatNullableStat(v, 1),
@@ -266,17 +300,19 @@ function buildBoxscoreRows(
     },
   ];
 
-  const rows: BoxscoreRowDef[] = candidates
-    .filter((c) => c.homeVal !== null || c.awayVal !== null)
-    .map((c) => ({
-      key: c.key,
-      label: c.label,
-      homeLabel: c.format(c.homeVal),
-      awayLabel: c.format(c.awayVal),
-      homeNumeric: c.homeVal,
-      awayNumeric: c.awayVal,
-      hasAnyData: true,
-    }));
+  rows.push(
+    ...candidates
+      .filter((c) => c.homeVal !== null || c.awayVal !== null)
+      .map((c) => ({
+        key: c.key,
+        label: c.label,
+        homeLabel: c.format(c.homeVal),
+        awayLabel: c.format(c.awayVal),
+        homeNumeric: c.homeVal,
+        awayNumeric: c.awayVal,
+        hasAnyData: true,
+      }))
+  );
 
   if (home.totalPenaltyShots !== null || away.totalPenaltyShots !== null) {
     rows.push({
@@ -290,8 +326,8 @@ function buildBoxscoreRows(
         away.totalPenaltyShots !== null
           ? `${away.totalPenaltyGoals ?? 0}/${away.totalPenaltyShots}`
           : "—",
-      homeNumeric: home.totalPenaltyShots,
-      awayNumeric: away.totalPenaltyShots,
+      homeNumeric: home.totalPenaltyGoals,
+      awayNumeric: away.totalPenaltyGoals,
       hasAnyData: true,
     });
   }
@@ -581,11 +617,9 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
             })}
           </div>
 
-          {scope === "overall" && (
+          {scope === "overall" && data?.autoFallbackToOverall && (
             <p className="mt-1.5 text-center text-[10px] font-medium text-neutral-500">
-              {data?.autoFallbackToOverall
-                ? `Sem jogos concluídos em ${leagueShort} — a mostrar Liga, Europa e Taças`
-                : "Liga, Europa e Taças (época 2026/27)"}
+              Sem jogos concluídos em {leagueShort} — a mostrar Liga, Europa e Taças
             </p>
           )}
         </div>
@@ -738,23 +772,11 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
 
               {/* 2. Golos & Tendências */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
-                    <Trophy className="h-3.5 w-3.5 text-[#C8102E]" />
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
-                      Golos & Tendências
-                    </h3>
-                  </div>
-                  <div className="flex items-center gap-2 text-[10px] font-bold">
-                    <span className="inline-flex items-center gap-1 text-[#C8102E]">
-                      <span className="h-2 w-2 rounded-full bg-[#C8102E]" />
-                      Casa
-                    </span>
-                    <span className="inline-flex items-center gap-1 text-neutral-700">
-                      <span className="h-2 w-2 rounded-full bg-neutral-700" />
-                      Fora
-                    </span>
-                  </div>
+                <div className="mb-3 flex items-center gap-1.5">
+                  <Trophy className="h-3.5 w-3.5 text-[#C8102E]" />
+                  <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
+                    Golos & Tendências
+                  </h3>
                 </div>
 
                 {homeStats.played === 0 && awayStats.played === 0 ? (
@@ -792,25 +814,27 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
 
                     <ComparisonStatRow
                       label="Golos Marcados"
-                      homeLabel={`${homeStats.goalsFor} (${homeStats.goalsForPerGame.toFixed(2)}/j)`}
-                      awayLabel={`${awayStats.goalsFor} (${awayStats.goalsForPerGame.toFixed(2)}/j)`}
-                      homeNumeric={homeStats.goalsForPerGame}
-                      awayNumeric={awayStats.goalsForPerGame}
+                      homeLabel={String(homeStats.goalsFor)}
+                      awayLabel={String(awayStats.goalsFor)}
+                      homeNumeric={homeStats.goalsFor}
+                      awayNumeric={awayStats.goalsFor}
                     />
 
                     <ComparisonStatRow
                       label="Golos Sofridos"
-                      homeLabel={`${homeStats.goalsAgainst} (${homeStats.goalsAgainstPerGame.toFixed(2)}/j)`}
-                      awayLabel={`${awayStats.goalsAgainst} (${awayStats.goalsAgainstPerGame.toFixed(2)}/j)`}
-                      homeNumeric={homeStats.goalsAgainstPerGame}
-                      awayNumeric={awayStats.goalsAgainstPerGame}
+                      homeLabel={String(homeStats.goalsAgainst)}
+                      awayLabel={String(awayStats.goalsAgainst)}
+                      homeNumeric={homeStats.goalsAgainst}
+                      awayNumeric={awayStats.goalsAgainst}
                     />
 
                     <ComparisonStatRow
                       label="Diferença de Golos"
                       homeLabel={`${homeStats.goalDifference > 0 ? "+" : ""}${homeStats.goalDifference}`}
                       awayLabel={`${awayStats.goalDifference > 0 ? "+" : ""}${awayStats.goalDifference}`}
-                      showBar={false}
+                      homeNumeric={homeStats.goalDifference}
+                      awayNumeric={awayStats.goalDifference}
+                      signed
                     />
 
                     <ComparisonStatRow

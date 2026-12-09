@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildMatchStatsFromDbRows,
+  computeComparisonBarShares,
   computeTeamScopeStatsFromRecords,
   extractBoxscoreRowsFromSummary,
   extractHeadToHead,
@@ -537,6 +538,52 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
       draws: 0,
       awayTeamWins: 0,
       matches: [],
+    });
+  });
+
+  it("calcula proporções de barras para penáltis (0/X neutro) e diferença de golos com sinais", () => {
+    // Penáltis: 0 convertidos vs 0 convertidos -> barra neutra
+    expect(computeComparisonBarShares(0, 0)).toEqual({
+      homePct: 50,
+      awayPct: 50,
+      isNeutral: true,
+    });
+    expect(computeComparisonBarShares(3, 1)).toEqual({
+      homePct: 75,
+      awayPct: 25,
+      isNeutral: false,
+    });
+
+    // Diferença de golos com sinal (signed: true)
+    expect(computeComparisonBarShares(0, 0, { signed: true })).toEqual({
+      homePct: 50,
+      awayPct: 50,
+      isNeutral: true,
+    });
+    expect(computeComparisonBarShares(5, 5, { signed: true })).toEqual({
+      homePct: 50,
+      awayPct: 50,
+      isNeutral: false,
+    });
+    expect(computeComparisonBarShares(12, 4, { signed: true })).toEqual({
+      homePct: 75,
+      awayPct: 25,
+      isNeutral: false,
+    });
+    expect(computeComparisonBarShares(8, -3, { signed: true })).toEqual({
+      homePct: 100,
+      awayPct: 0,
+      isNeutral: false,
+    });
+    expect(computeComparisonBarShares(0, -5, { signed: true })).toEqual({
+      homePct: 100,
+      awayPct: 0,
+      isNeutral: false,
+    });
+    expect(computeComparisonBarShares(-2, -6, { signed: true })).toEqual({
+      homePct: 75,
+      awayPct: 25,
+      isNeutral: false,
     });
   });
 });

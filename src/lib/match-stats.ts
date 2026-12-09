@@ -993,6 +993,60 @@ export function computeTeamScopeStatsFromRecords(
   };
 }
 
+export interface ComparisonBarShares {
+  homePct: number;
+  awayPct: number;
+  isNeutral: boolean;
+}
+
+/**
+ * Calcula a proporção esquerda/direita (0-100) para barras comparativas.
+ * No modo `signed` (ex.: diferença de golos), trata saldos nulos e negativos.
+ */
+export function computeComparisonBarShares(
+  homeVal: number | null | undefined,
+  awayVal: number | null | undefined,
+  options?: { signed?: boolean }
+): ComparisonBarShares {
+  if (!options?.signed) {
+    const h = Math.max(0, homeVal ?? 0);
+    const a = Math.max(0, awayVal ?? 0);
+    const total = h + a;
+    if (total <= 0) {
+      return { homePct: 50, awayPct: 50, isNeutral: true };
+    }
+    const homePct = (h / total) * 100;
+    return { homePct, awayPct: 100 - homePct, isNeutral: false };
+  }
+
+  const h = homeVal ?? 0;
+  const a = awayVal ?? 0;
+
+  if (h === a) {
+    return { homePct: 50, awayPct: 50, isNeutral: h === 0 };
+  }
+
+  if (h >= 0 && a >= 0) {
+    const total = h + a;
+    const homePct = (h / total) * 100;
+    return { homePct, awayPct: 100 - homePct, isNeutral: false };
+  }
+
+  if (h >= 0 && a < 0) {
+    return { homePct: 100, awayPct: 0, isNeutral: false };
+  }
+
+  if (a >= 0 && h < 0) {
+    return { homePct: 0, awayPct: 100, isNeutral: false };
+  }
+
+  // Ambos negativos: o valor menos negativo (melhor saldo) recebe maior largura.
+  const absH = Math.abs(h);
+  const absA = Math.abs(a);
+  const homePct = (absA / (absH + absA)) * 100;
+  return { homePct, awayPct: 100 - homePct, isNeutral: false };
+}
+
 export function buildMatchStatsFromDbRows(params: {
   matchId: string;
   espnEventId: string;
