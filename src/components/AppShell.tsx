@@ -9,8 +9,9 @@ import {
   Trophy,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionUser } from "@/lib/auth";
+import { selectDefaultCategory } from "@/lib/default-category";
 import { DEFAULT_SCORING_RULES } from "@/lib/domain/scoring";
 import type { CompetitionCategory } from "@/lib/leagues";
 import type { ActiveRoundsApiResponse } from "@/lib/types";
@@ -35,6 +36,8 @@ export function AppShell({ user }: AppShellProps) {
   const [loading, setLoading] = useState(true);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   const [loggingOut, setLoggingOut] = useState(false);
+  const hasInitializedCategoryRef = useRef(false);
+  const hasManualSelectionRef = useRef(false);
 
   const loadActiveRounds = useCallback(async () => {
     try {
@@ -45,16 +48,29 @@ export function AppShell({ user }: AppShellProps) {
       }
       const json: ActiveRoundsApiResponse = await res.json();
       if (res.ok) {
+        if (!hasInitializedCategoryRef.current && !hasManualSelectionRef.current) {
+          const nowRef = json.serverNowUtc
+            ? new Date(json.serverNowUtc)
+            : new Date();
+          setCategory(
+            selectDefaultCategory(
+              json.activeDomestic,
+              json.activeEuropean,
+              nowRef
+            )
+          );
+          hasInitializedCategoryRef.current = true;
+        } else if (!json.activeEuropean) {
+          setCategory((prev) => (prev === "EUROPEAN" ? "DOMESTIC" : prev));
+        }
+
         setData(json);
         setCooldownSeconds(json.manualSyncCooldownSeconds ?? 0);
-        if (!json.activeEuropean && category === "EUROPEAN") {
-          setCategory("DOMESTIC");
-        }
       }
     } finally {
       setLoading(false);
     }
-  }, [category, router]);
+  }, [router]);
 
   useEffect(() => {
     loadActiveRounds();
@@ -191,7 +207,11 @@ export function AppShell({ user }: AppShellProps) {
                   <button
                     key={item.key}
                     type="button"
-                    onClick={() => setCategory(item.key)}
+                    onClick={() => {
+                      hasManualSelectionRef.current = true;
+                      hasInitializedCategoryRef.current = true;
+                      setCategory(item.key);
+                    }}
                     className={`relative h-10 text-xs font-extrabold transition ${
                       active ? "text-[#C8102E]" : "text-[#6B7280]"
                     }`}
