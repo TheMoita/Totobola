@@ -267,18 +267,11 @@ export function CompararTab({
                       displayPlayers.length >= 3 ? "text-[11px]" : "text-xs"
                     }`}
                   >
-                    {status === "miss" && label !== "—" ? (
-                      <>
-                        <span className="line-through opacity-80">{label}</span>{" "}
-                        <span aria-hidden="true">✕</span>
-                      </>
-                    ) : status === "exact_hit" ? (
-                      `${label} (+${scoringRules.pointsExactScore})`
-                    ) : status === "fallback_hit" ? (
-                      `${label} (+${scoringRules.points1x2} 1X2)`
-                    ) : (
-                      label
-                    )}
+                    {status === "exact_hit"
+                      ? `${label} (+${scoringRules.pointsExactScore})`
+                      : status === "fallback_hit"
+                        ? `${label} (+${scoringRules.points1x2} 1X2)`
+                        : label}
                   </span>
                 </div>
               );
