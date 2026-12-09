@@ -344,7 +344,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
   const [error, setError] = useState<string | null>(null);
   const [selectedForm, setSelectedForm] = useState<{
     side: "home" | "away";
-    index: number;
+    eventId: string;
   } | null>(null);
 
   useEffect(() => {
@@ -441,11 +441,19 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
   const homeStats = scopeStats?.home ?? null;
   const awayStats = scopeStats?.away ?? null;
 
+  const homeFormChronological = homeStats
+    ? [...homeStats.lastFive].reverse()
+    : [];
+  const awayFormChronological = awayStats
+    ? [...awayStats.lastFive].reverse()
+    : [];
+
   const selectedFormMatch =
     selectedForm && scopeStats
-      ? (selectedForm.side === "home"
-          ? scopeStats.home.lastFive[selectedForm.index]
-          : scopeStats.away.lastFive[selectedForm.index]) ?? null
+      ? ((selectedForm.side === "home"
+          ? scopeStats.home.lastFive
+          : scopeStats.away.lastFive
+        ).find((m) => m.eventId === selectedForm.eventId) ?? null)
       : null;
 
   const boxscoreRows =
@@ -464,7 +472,7 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
         className="flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-white text-[#111827] shadow-2xl sm:rounded-3xl"
       >
         {/* Fixed Top Header */}
-        <div className="shrink-0 border-b border-neutral-100 bg-white px-4 pt-3.5 pb-3">
+        <div className="relative z-10 shrink-0 border-b border-neutral-100 bg-white px-4 pt-3.5 pb-3 shadow-[0_2px_8px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <span className="shrink-0 rounded-md bg-[#C8102E] px-2 py-0.5 text-[11px] font-bold tabular-nums text-white">
@@ -605,12 +613,12 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
             <>
               {/* 1. Forma Recente (Últimos 5) */}
               <section className="rounded-2xl border border-neutral-200/80 bg-[#F9FAFB] p-3.5">
-                <div className="mb-2.5 flex items-center justify-between">
+                <div className="mb-2.5 flex items-center justify-between gap-2">
                   <h3 className="text-xs font-extrabold uppercase tracking-wider text-neutral-700">
                     Forma Recente (Últimos 5)
                   </h3>
-                  <span className="text-[10px] font-medium text-neutral-400">
-                    Toca para detalhes
+                  <span className="shrink-0 text-[10px] font-medium text-neutral-400">
+                    Antigo → Recente
                   </span>
                 </div>
 
@@ -619,21 +627,25 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                     <p className="mb-1.5 truncate text-[11px] font-bold text-neutral-700">
                       {match.homeTeam}
                     </p>
-                    {homeStats.lastFive.length === 0 ? (
+                    {homeFormChronological.length === 0 ? (
                       <p className="text-[11px] text-neutral-400">Sem jogos</p>
                     ) : (
                       <div className="flex items-center gap-1">
-                        {homeStats.lastFive.map((item, idx) => {
+                        {homeFormChronological.map((item, idx) => {
+                          const isMostRecent =
+                            idx === homeFormChronological.length - 1;
                           const isSelected =
                             selectedForm?.side === "home" &&
-                            selectedForm.index === idx;
+                            selectedForm.eventId === item.eventId;
                           return (
                             <button
                               key={item.eventId}
                               type="button"
                               onClick={() =>
                                 setSelectedForm(
-                                  isSelected ? null : { side: "home", index: idx }
+                                  isSelected
+                                    ? null
+                                    : { side: "home", eventId: item.eventId }
                                 )
                               }
                               aria-label={`${match.homeTeam} vs ${item.opponentName} ${item.scoreLabel}`}
@@ -642,7 +654,9 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                               )} ${
                                 isSelected
                                   ? "ring-2 ring-neutral-900 ring-offset-1"
-                                  : "hover:opacity-90"
+                                  : isMostRecent
+                                    ? "ring-2 ring-neutral-900/20 ring-offset-1 hover:opacity-90"
+                                    : "opacity-90 hover:opacity-100"
                               }`}
                             >
                               {getFormBadgeText(item.result)}
@@ -657,21 +671,25 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                     <p className="mb-1.5 truncate text-[11px] font-bold text-neutral-700">
                       {match.awayTeam}
                     </p>
-                    {awayStats.lastFive.length === 0 ? (
+                    {awayFormChronological.length === 0 ? (
                       <p className="text-[11px] text-neutral-400">Sem jogos</p>
                     ) : (
                       <div className="flex items-center justify-end gap-1">
-                        {awayStats.lastFive.map((item, idx) => {
+                        {awayFormChronological.map((item, idx) => {
+                          const isMostRecent =
+                            idx === awayFormChronological.length - 1;
                           const isSelected =
                             selectedForm?.side === "away" &&
-                            selectedForm.index === idx;
+                            selectedForm.eventId === item.eventId;
                           return (
                             <button
                               key={item.eventId}
                               type="button"
                               onClick={() =>
                                 setSelectedForm(
-                                  isSelected ? null : { side: "away", index: idx }
+                                  isSelected
+                                    ? null
+                                    : { side: "away", eventId: item.eventId }
                                 )
                               }
                               aria-label={`${match.awayTeam} vs ${item.opponentName} ${item.scoreLabel}`}
@@ -680,7 +698,9 @@ export function MatchStatsModal({ match, onClose }: MatchStatsModalProps) {
                               )} ${
                                 isSelected
                                   ? "ring-2 ring-neutral-900 ring-offset-1"
-                                  : "hover:opacity-90"
+                                  : isMostRecent
+                                    ? "ring-2 ring-neutral-900/20 ring-offset-1 hover:opacity-90"
+                                    : "opacity-90 hover:opacity-100"
                               }`}
                             >
                               {getFormBadgeText(item.result)}

@@ -389,6 +389,51 @@ function readBoxscoreFloat(
 }
 
 /**
+ * Normalizes ESPN percentage metrics: ESPN returns `shotPct` / `passPct` as
+ * 0..1 ratios (e.g. `0.4`, `0.9`), whereas some endpoints/columns use `0..100`.
+ */
+export function normalizeRatioPct(value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  if (value > 0 && value <= 1) {
+    return roundTo(value * 100, 1);
+  }
+  return roundTo(value, 1);
+}
+
+/**
+ * Counts scored in-regulation/extra-time penalties per team ID from
+ * `summary.keyEvents` (ignores penalty shootouts and missed/saved penalties).
+ */
+export function extractPenaltyGoalsFromKeyEvents(
+  rawSummary: unknown
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  const root = asRecord(rawSummary);
+  for (const rawEv of asArray(root?.keyEvents)) {
+    const ev = asRecord(rawEv);
+    if (!ev) continue;
+    if (ev.scoringPlay !== true || ev.shootout === true) continue;
+
+    const typeObj = asRecord(ev.type);
+    const typeId = asString(typeObj?.id);
+    const typeKey = (asString(typeObj?.type) ?? "").toLowerCase();
+    const typeText = (asString(typeObj?.text) ?? "").toLowerCase();
+
+    const isScoredPenalty =
+      typeKey === "penalty---scored" ||
+      typeId === "98" ||
+      (typeText.includes("penalty") && typeText.includes("scored"));
+
+    if (!isScoredPenalty) continue;
+
+    const teamId = asString(asRecord(ev.team)?.id);
+    if (!teamId) continue;
+    counts.set(teamId, (counts.get(teamId) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
  * Extracts 2 normalized `team_match_stats` rows (one per team) from an ESPN `/summary`
  * response for a completed match. Leaves missing boxscore metrics strictly `null`
  * (never `0`) so cup rounds without boxscore stats do not dilute team averages.
@@ -475,6 +520,8 @@ export function extractBoxscoreRowsFromSummary(
     return asArray(matched?.statistics);
   };
 
+  const penaltyGoalsByTeam = extractPenaltyGoalsFromKeyEvents(rawSummary);
+
   const buildRow = (params: {
     teamId: string;
     teamName: string;
@@ -497,10 +544,9 @@ export function extractBoxscoreRowsFromSummary(
       ? readBoxscoreFloat(statsArr, ["shotPct"])
       : null;
     const shotPct =
-      rawShotPct ??
-      (totalShots !== null && totalShots > 0 && shotsOnTarget !== null
+      totalShots !== null && totalShots > 0 && shotsOnTarget !== null
         ? roundTo((shotsOnTarget / totalShots) * 100, 1)
-        : null);
+        : normalizeRatioPct(rawShotPct);
 
     const accuratePasses = hasStats
       ? readBoxscoreInt(statsArr, ["accuratePasses"])
@@ -512,10 +558,24 @@ export function extractBoxscoreRowsFromSummary(
       ? readBoxscoreFloat(statsArr, ["passPct", "passingPct"])
       : null;
     const passPct =
-      rawPassPct ??
-      (totalPasses !== null && totalPasses > 0 && accuratePasses !== null
+      totalPasses !== null && totalPasses > 0 && accuratePasses !== null
         ? roundTo((accuratePasses / totalPasses) * 100, 1)
-        : null);
+        : normalizeRatioPct(rawPassPct);
+
+    const boxscorePenaltyGoals = hasStats
+      ? readBoxscoreInt(statsArr, ["penaltyKickGoals"])
+      : null;
+    const keyEventPenaltyGoals = penaltyGoalsByTeam.get(params.teamId) ?? 0;
+    const penaltyGoals = hasStats
+      ? Math.max(boxscorePenaltyGoals ?? 0, keyEventPenaltyGoals)
+      : null;
+    const rawPenaltyShots = hasStats
+      ? readBoxscoreInt(statsArr, ["penaltyKickShots"])
+      : null;
+    const penaltyShots =
+      hasStats && rawPenaltyShots !== null && penaltyGoals !== null
+        ? Math.max(rawPenaltyShots, penaltyGoals)
+        : rawPenaltyShots;
 
     return {
       espnEventId: meta.espnEventId,
@@ -563,12 +623,8 @@ export function extractBoxscoreRowsFromSummary(
       effectiveTackles: hasStats
         ? readBoxscoreInt(statsArr, ["effectiveTackles"])
         : null,
-      penaltyGoals: hasStats
-        ? readBoxscoreInt(statsArr, ["penaltyKickGoals"])
-        : null,
-      penaltyShots: hasStats
-        ? readBoxscoreInt(statsArr, ["penaltyKickShots"])
-        : null,
+      penaltyGoals,
+      penaltyShots,
     };
   };
 
@@ -860,6 +916,41 @@ export function computeTeamScopeStatsFromRecords(
     };
   });
 
+  const shotRowsWithCounts = sorted.filter(
+    (r) =>
+      r.totalShots !== null &&
+      r.totalShots > 0 &&
+      r.shotsOnTarget !== null
+  );
+  const avgShotPct =
+    shotRowsWithCounts.length > 0
+      ? roundTo(
+          (shotRowsWithCounts.reduce((acc, r) => acc + (r.shotsOnTarget ?? 0), 0) /
+            shotRowsWithCounts.reduce((acc, r) => acc + (r.totalShots ?? 0), 0)) *
+            100,
+          1
+        )
+      : avgNullable(sorted.map((r) => normalizeRatioPct(r.shotPct)), 1);
+
+  const passRowsWithCounts = sorted.filter(
+    (r) =>
+      r.totalPasses !== null &&
+      r.totalPasses > 0 &&
+      r.accuratePasses !== null
+  );
+  const avgPassPct =
+    passRowsWithCounts.length > 0
+      ? roundTo(
+          (passRowsWithCounts.reduce(
+            (acc, r) => acc + (r.accuratePasses ?? 0),
+            0
+          ) /
+            passRowsWithCounts.reduce((acc, r) => acc + (r.totalPasses ?? 0), 0)) *
+            100,
+          1
+        )
+      : avgNullable(sorted.map((r) => normalizeRatioPct(r.passPct)), 1);
+
   return {
     played,
     wins,
@@ -886,9 +977,9 @@ export function computeTeamScopeStatsFromRecords(
     avgTotalShots: avgNullable(sorted.map((r) => r.totalShots), 1),
     avgShotsOnTarget: avgNullable(sorted.map((r) => r.shotsOnTarget), 1),
     avgBlockedShots: avgNullable(sorted.map((r) => r.blockedShots), 1),
-    avgShotPct: avgNullable(sorted.map((r) => r.shotPct), 1),
+    avgShotPct,
     avgCorners: avgNullable(sorted.map((r) => r.corners), 1),
-    avgPassPct: avgNullable(sorted.map((r) => r.passPct), 1),
+    avgPassPct,
     avgOffsides: avgNullable(sorted.map((r) => r.offsides), 1),
     avgSaves: avgNullable(sorted.map((r) => r.saves), 1),
     avgFouls: avgNullable(sorted.map((r) => r.fouls), 1),

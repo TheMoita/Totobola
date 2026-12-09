@@ -160,8 +160,9 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
     expect(stats.avgPossessionPct).toBe(55);
     expect(stats.avgTotalShots).toBe(15);
     expect(stats.avgShotsOnTarget).toBe(6);
+    expect(stats.avgShotPct).toBe(40);
     expect(stats.avgCorners).toBe(6);
-    expect(stats.avgPassPct).toBe(84);
+    expect(stats.avgPassPct).toBe(84.2);
     expect(stats.avgFouls).toBe(12);
     expect(stats.avgYellowCards).toBe(2);
     expect(stats.totalRedCards).toBe(1);
@@ -222,16 +223,19 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
             team: { id: "1929" },
             statistics: [
               { name: "possessionPct", displayValue: "58.4" },
-              { name: "totalShots", displayValue: "16" },
-              { name: "shotsOnTarget", displayValue: "6" },
+              { name: "totalShots", displayValue: "18" },
+              { name: "shotsOnTarget", displayValue: "7" },
+              { name: "shotPct", displayValue: "0.4" },
               { name: "wonCorners", displayValue: "8" },
               { name: "foulsCommitted", displayValue: "11" },
               { name: "yellowCards", displayValue: "2" },
               { name: "redCards", displayValue: "0" },
               { name: "saves", displayValue: "3" },
-              { name: "accuratePasses", displayValue: "410" },
-              { name: "totalPasses", displayValue: "480" },
-              { name: "passPct", displayValue: "85.4" },
+              { name: "accuratePasses", displayValue: "409" },
+              { name: "totalPasses", displayValue: "458" },
+              { name: "passPct", displayValue: "0.9" },
+              { name: "penaltyKickGoals", displayValue: "0" },
+              { name: "penaltyKickShots", displayValue: "1" },
             ],
           },
           {
@@ -240,6 +244,7 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
               { name: "possessionPct", displayValue: "41.6" },
               { name: "totalShots", displayValue: "9" },
               { name: "shotsOnTarget", displayValue: "4" },
+              { name: "shotPct", displayValue: "0.4" },
               { name: "wonCorners", displayValue: "3" },
               { name: "foulsCommitted", displayValue: "15" },
               { name: "yellowCards", displayValue: "4" },
@@ -247,11 +252,29 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
               { name: "saves", displayValue: "4" },
               { name: "accuratePasses", displayValue: "260" },
               { name: "totalPasses", displayValue: "350" },
-              { name: "passPct", displayValue: "74.3" },
+              { name: "passPct", displayValue: "0.7" },
+              { name: "penaltyKickGoals", displayValue: "0" },
+              { name: "penaltyKickShots", displayValue: "0" },
             ],
           },
         ],
       },
+      keyEvents: [
+        {
+          id: "pe-1",
+          scoringPlay: true,
+          shootout: false,
+          team: { id: "1929" },
+          type: { id: "98", text: "Penalty - Scored", type: "penalty---scored" },
+        },
+        {
+          id: "pe-shootout-ignored",
+          scoringPlay: true,
+          shootout: true,
+          team: { id: "2994" },
+          type: { id: "98", text: "Penalty - Scored", type: "penalty---scored" },
+        },
+      ],
     };
 
     const rows = extractBoxscoreRowsFromSummary(summaryWithBoxscore, {
@@ -270,12 +293,15 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
       goalsAgainst: 1,
       result: "W",
       possessionPct: 58.4,
-      totalShots: 16,
-      shotsOnTarget: 6,
+      totalShots: 18,
+      shotsOnTarget: 7,
+      shotPct: 38.9,
       corners: 8,
-      passPct: 85.4,
-      accuratePasses: 410,
-      totalPasses: 480,
+      passPct: 89.3,
+      accuratePasses: 409,
+      totalPasses: 458,
+      penaltyGoals: 1,
+      penaltyShots: 1,
     });
     expect(rows?.[1]).toMatchObject({
       teamId: "2994",
@@ -284,7 +310,29 @@ describe("Match Stats engine (Neon rows + ESPN boxscore & seasonseries)", () => 
       goalsAgainst: 2,
       result: "L",
       redCards: 1,
+      shotPct: 44.4,
+      passPct: 74.3,
+      penaltyGoals: 0,
+      penaltyShots: 0,
     });
+
+    // Legacy 0..1 ratios in DB rows without counts still normalize to 0..100%
+    const legacyNormalized = computeTeamScopeStatsFromRecords([
+      makeStatRow({
+        espnEventId: "leg-1",
+        matchDate: "2026-12-01T18:00:00Z",
+        goalsFor: 1,
+        goalsAgainst: 0,
+        shotPct: 0.36,
+        passPct: 0.885,
+        totalShots: null,
+        shotsOnTarget: null,
+        totalPasses: null,
+        accuratePasses: null,
+      }),
+    ]);
+    expect(legacyNormalized.avgShotPct).toBe(36.0);
+    expect(legacyNormalized.avgPassPct).toBe(88.5);
 
     // Empty boxscore (e.g. Coupe de France / Taça de Portugal early round)
     const summaryWithoutBoxscore = {
