@@ -14,12 +14,14 @@ import type { SessionUser } from "@/lib/auth";
 import { selectDefaultCategory } from "@/lib/default-category";
 import { DEFAULT_SCORING_RULES } from "@/lib/domain/scoring";
 import type { CompetitionCategory } from "@/lib/leagues";
+import { shouldRefreshOnResume } from "@/lib/refresh-policy";
 import type { ActiveRoundsApiResponse } from "@/lib/types";
 import { AdminTab } from "./AdminTab";
 import { AppUpdateBanner } from "./AppUpdateBanner";
 import { ClassificacaoTab } from "./ClassificacaoTab";
 import { CompararTab } from "./CompararTab";
 import { JornadaTab } from "./JornadaTab";
+import { PullToRefresh } from "./PullToRefresh";
 import { PushNotificationsControl } from "./PushNotificationsControl";
 
 type NavTab = "JORNADA" | "COMPARAR" | "CLASSIFICACAO" | "ADMIN";
@@ -38,6 +40,18 @@ export function AppShell({ user }: AppShellProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const hasInitializedCategoryRef = useRef(false);
   const hasManualSelectionRef = useRef(false);
+  const customTabRefreshRef = useRef<(() => Promise<void>) | null>(null);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
+  const latestRoundsRef = useRef<{
+    domestic: ActiveRoundsApiResponse["activeDomestic"];
+    european: ActiveRoundsApiResponse["activeEuropean"];
+  }>({ domestic: null, european: null });
+
+  latestRoundsRef.current = {
+    domestic: data?.activeDomestic ?? null,
+    european: data?.activeEuropean ?? null,
+  };
 
   const loadActiveRounds = useCallback(async () => {
     try {
@@ -75,6 +89,66 @@ export function AppShell({ user }: AppShellProps) {
   useEffect(() => {
     loadActiveRounds();
   }, [loadActiveRounds]);
+
+  const registerTabRefresh = useCallback((fn: () => Promise<void>) => {
+    customTabRefreshRef.current = fn;
+    return () => {
+      if (customTabRefreshRef.current === fn) {
+        customTabRefreshRef.current = null;
+      }
+    };
+  }, []);
+
+  const refreshActiveTab = useCallback(async () => {
+    if (inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+
+    const promise = (async () => {
+      if (activeTab === "JORNADA" || activeTab === "COMPARAR") {
+        await loadActiveRounds();
+      } else if (customTabRefreshRef.current) {
+        await customTabRefreshRef.current();
+      }
+    })().finally(() => {
+      inFlightRefreshRef.current = null;
+    });
+
+    inFlightRefreshRef.current = promise;
+    return promise;
+  }, [activeTab, loadActiveRounds]);
+
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (document.visibilityState === "hidden") {
+        hiddenAtRef.current = Date.now();
+        return;
+      }
+
+      if (document.visibilityState === "visible") {
+        const { domestic, european } = latestRoundsRef.current;
+        const unlockedLockTimeUtcs = [domestic, european]
+          .filter((r): r is NonNullable<typeof r> => Boolean(r && !r.isLocked))
+          .map((r) => r.lockTimeUtc);
+
+        const shouldRefresh = shouldRefreshOnResume({
+          hiddenAtMs: hiddenAtRef.current,
+          nowMs: Date.now(),
+          unlockedLockTimeUtcs,
+        });
+        hiddenAtRef.current = null;
+
+        if (shouldRefresh) {
+          void refreshActiveTab();
+        }
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [refreshActiveTab]);
 
   useEffect(() => {
     if (cooldownSeconds <= 0) return;
@@ -130,6 +204,17 @@ export function AppShell({ user }: AppShellProps) {
     category === "EUROPEAN" && data?.activeEuropean
       ? data.activeEuropean
       : (data?.activeDomestic ?? null);
+
+  useEffect(() => {
+    if (
+      activeTab === "COMPARAR" &&
+      currentRound &&
+      !currentRound.isLocked &&
+      Date.now() >= new Date(currentRound.lockTimeUtc).getTime()
+    ) {
+      void loadActiveRounds();
+    }
+  }, [activeTab, currentRound, loadActiveRounds]);
 
   const showCompetitionTabs =
     hasEuropean && (activeTab === "JORNADA" || activeTab === "COMPARAR");
@@ -230,37 +315,42 @@ export function AppShell({ user }: AppShellProps) {
 
       {/* Main Content Area */}
       <main className="mx-auto w-full max-w-md px-3 pt-3 pb-[calc(6rem+env(safe-area-inset-bottom,0px))]">
-        <AppUpdateBanner />
+        <PullToRefresh onRefresh={refreshActiveTab}>
+          <AppUpdateBanner />
 
-        {data?.espnAlert.hasError && (
-          <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2.5 text-xs text-[#92400E]">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
-            <p className="min-w-0 font-semibold">{data.espnAlert.message}</p>
-          </div>
-        )}
+          {data?.espnAlert.hasError && (
+            <div className="mb-3 flex items-start gap-2 rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3 py-2.5 text-xs text-[#92400E]">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#B45309]" />
+              <p className="min-w-0 font-semibold">{data.espnAlert.message}</p>
+            </div>
+          )}
 
-        {loading && !data ? (
-          <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280] shadow-xs">
-            A carregar campeonato...
-          </div>
-        ) : activeTab === "JORNADA" ? (
-          <JornadaTab
-            round={currentRound}
-            scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
-            manualCooldownSeconds={cooldownSeconds}
-            onRefresh={loadActiveRounds}
-            onManualSync={handleManualSync}
-          />
-        ) : activeTab === "COMPARAR" ? (
-          <CompararTab
-            round={currentRound}
-            scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
-          />
-        ) : activeTab === "CLASSIFICACAO" ? (
-          <ClassificacaoTab />
-        ) : (
-          <AdminTab onDataChanged={loadActiveRounds} />
-        )}
+          {loading && !data ? (
+            <div className="rounded-2xl border border-[#E5E7EB] bg-white p-6 text-center text-sm text-[#6B7280] shadow-xs">
+              A carregar campeonato...
+            </div>
+          ) : activeTab === "JORNADA" ? (
+            <JornadaTab
+              round={currentRound}
+              scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
+              manualCooldownSeconds={cooldownSeconds}
+              onRefresh={loadActiveRounds}
+              onManualSync={handleManualSync}
+            />
+          ) : activeTab === "COMPARAR" ? (
+            <CompararTab
+              round={currentRound}
+              scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
+            />
+          ) : activeTab === "CLASSIFICACAO" ? (
+            <ClassificacaoTab registerRefresh={registerTabRefresh} />
+          ) : (
+            <AdminTab
+              onDataChanged={loadActiveRounds}
+              registerRefresh={registerTabRefresh}
+            />
+          )}
+        </PullToRefresh>
       </main>
 
       {/* Smooth bottom scrim behind floating betslip bar & navigation capsule */}

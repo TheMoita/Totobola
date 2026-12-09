@@ -9,7 +9,7 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CompetitionCategory } from "@/lib/leagues";
 import type {
@@ -20,6 +20,7 @@ import type {
 
 interface AdminTabProps {
   onDataChanged: () => Promise<void>;
+  registerRefresh?: (fn: () => Promise<void>) => () => void;
 }
 
 const MATCH_STATUS_OPTIONS = [
@@ -30,7 +31,7 @@ const MATCH_STATUS_OPTIONS = [
   { value: "CANCELED", label: "Cancelado" },
 ] as const;
 
-export function AdminTab({ onDataChanged }: AdminTabProps) {
+export function AdminTab({ onDataChanged, registerRefresh }: AdminTabProps) {
   const [data, setData] = useState<AdminOverviewApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -61,8 +62,10 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
   const [confirmRegenerateRound, setConfirmRegenerateRound] =
     useState<AdminRoundRow | null>(null);
 
-  async function loadOverview() {
-    setLoading(true);
+  const loadOverview = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
+      setLoading(true);
+    }
     try {
       const res = await fetch("/api/admin/overview", { cache: "no-store" });
       const json = await res.json();
@@ -71,19 +74,28 @@ export function AdminTab({ onDataChanged }: AdminTabProps) {
       }
       setData(json);
     } catch (err) {
-      setFeedback({
-        type: "error",
-        text: err instanceof Error ? err.message : "Erro inesperado.",
-      });
+      if (!opts?.silent) {
+        setFeedback({
+          type: "error",
+          text: err instanceof Error ? err.message : "Erro inesperado.",
+        });
+      }
     } finally {
-      setLoading(false);
+      if (!opts?.silent) {
+        setLoading(false);
+      }
     }
-  }
+  }, []);
 
   useEffect(() => {
     setMounted(true);
-    loadOverview();
-  }, []);
+    void loadOverview({ silent: false });
+  }, [loadOverview]);
+
+  useEffect(() => {
+    if (!registerRefresh) return;
+    return registerRefresh(() => loadOverview({ silent: true }));
+  }, [registerRefresh, loadOverview]);
 
   useEffect(() => {
     if (!confirmRegenerateRound) return;

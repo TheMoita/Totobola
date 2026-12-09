@@ -22,6 +22,8 @@ import {
 } from "@/lib/services/round-service";
 import { getActiveScoringRules } from "@/lib/services/scoring-service";
 
+export const dynamic = "force-dynamic";
+
 async function loadAndSerializeRound(
   roundRow: typeof rounds.$inferSelect,
   allUsers: Array<{ id: string; displayName: string; avatarColor: string }>,
@@ -133,16 +135,19 @@ export async function GET(request: Request) {
       getManualSyncCooldownRemainingSeconds(),
     ]);
 
-    return NextResponse.json({
-      seasonName: activeSeason.name,
-      activeDomestic,
-      activeEuropean,
-      selectedRound,
-      espnAlert,
-      scoringRules,
-      manualSyncCooldownSeconds,
-      serverNowUtc: nowUtc.toISOString(),
-    });
+    return NextResponse.json(
+      {
+        seasonName: activeSeason.name,
+        activeDomestic,
+        activeEuropean,
+        selectedRound,
+        espnAlert,
+        scoringRules,
+        manualSyncCooldownSeconds,
+        serverNowUtc: nowUtc.toISOString(),
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
     return handleRouteError(err, "Não foi possível carregar a jornada atual.");
   }

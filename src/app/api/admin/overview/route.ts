@@ -7,6 +7,8 @@ import { handleRouteError } from "@/lib/http";
 import { ensureActiveSeasonAndDefaults } from "@/lib/services/round-service";
 import { getActiveScoringRules } from "@/lib/services/scoring-service";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     await requireAdminUser();
@@ -59,27 +61,30 @@ export async function GET() {
       );
     }
 
-    return NextResponse.json({
-      leagues: leagues.map((l) => ({
-        ...l,
-        updatedAt: l.updatedAt.toISOString(),
-      })),
-      syncLogs: recentLogs.map((log) => ({
-        ...log,
-        createdAt: log.createdAt.toISOString(),
-      })),
-      rounds: seasonRounds.map((r) => ({
-        ...r,
-        lockTimeUtc: r.lockTimeUtc.toISOString(),
-        createdAt: r.createdAt.toISOString(),
-        predictionsCount: predictionsCountByRound.get(r.id) ?? 0,
-        matches: (matchesByRound.get(r.id) ?? []).map((m) => ({
-          ...m,
-          kickoffUtc: m.kickoffUtc.toISOString(),
+    return NextResponse.json(
+      {
+        leagues: leagues.map((l) => ({
+          ...l,
+          updatedAt: l.updatedAt.toISOString(),
         })),
-      })),
-      scoringRules,
-    });
+        syncLogs: recentLogs.map((log) => ({
+          ...log,
+          createdAt: log.createdAt.toISOString(),
+        })),
+        rounds: seasonRounds.map((r) => ({
+          ...r,
+          lockTimeUtc: r.lockTimeUtc.toISOString(),
+          createdAt: r.createdAt.toISOString(),
+          predictionsCount: predictionsCountByRound.get(r.id) ?? 0,
+          matches: (matchesByRound.get(r.id) ?? []).map((m) => ({
+            ...m,
+            kickoffUtc: m.kickoffUtc.toISOString(),
+          })),
+        })),
+        scoringRules,
+      },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
     return handleRouteError(
       err,

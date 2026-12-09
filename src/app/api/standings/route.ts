@@ -19,6 +19,8 @@ import { handleRouteError } from "@/lib/http";
 import { ensureActiveSeasonAndDefaults } from "@/lib/services/round-service";
 import { getActiveScoringRules } from "@/lib/services/scoring-service";
 
+export const dynamic = "force-dynamic";
+
 export async function GET() {
   try {
     await requireSessionUser();
@@ -162,15 +164,18 @@ export async function GET() {
       };
     });
 
-    return NextResponse.json({
-      seasonName: activeSeason.name,
-      standings: {
-        DOMESTIC: computeStandings(allUsers, roundEntries, "DOMESTIC"),
-        EUROPEAN: computeStandings(allUsers, roundEntries, "EUROPEAN"),
-        OVERALL: computeStandings(allUsers, roundEntries, "OVERALL"),
+    return NextResponse.json(
+      {
+        seasonName: activeSeason.name,
+        standings: {
+          DOMESTIC: computeStandings(allUsers, roundEntries, "DOMESTIC"),
+          EUROPEAN: computeStandings(allUsers, roundEntries, "EUROPEAN"),
+          OVERALL: computeStandings(allUsers, roundEntries, "OVERALL"),
+        },
+        history,
       },
-      history,
-    });
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
     return handleRouteError(
       err,

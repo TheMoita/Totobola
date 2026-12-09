@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronRight, Trophy, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   DEFAULT_SCORING_RULES,
@@ -12,7 +12,11 @@ import type { SerializedRoundPayload } from "@/lib/services/privacy";
 import type { StandingsApiResponse } from "@/lib/types";
 import { CompararTab } from "./CompararTab";
 
-export function ClassificacaoTab() {
+interface ClassificacaoTabProps {
+  registerRefresh?: (fn: () => Promise<void>) => () => void;
+}
+
+export function ClassificacaoTab({ registerRefresh }: ClassificacaoTabProps) {
   const [data, setData] = useState<StandingsApiResponse | null>(null);
   const [filter, setFilter] = useState<StandingsFilter>("DOMESTIC");
   const [loading, setLoading] = useState(true);
@@ -40,33 +44,39 @@ export function ClassificacaoTab() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [detailRound, detailLoading]);
 
-  useEffect(() => {
-    let active = true;
-    async function load() {
+  const loadStandings = useCallback(async (opts?: { silent?: boolean }) => {
+    if (!opts?.silent) {
       setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch("/api/standings", { cache: "no-store" });
-        const json = await res.json();
-        if (!res.ok) {
-          throw new Error(json.error ?? "Erro ao carregar classificação.");
-        }
-        if (active) setData(json);
-      } catch (err) {
-        if (active) {
-          setError(
-            err instanceof Error ? err.message : "Erro ao carregar dados."
-          );
-        }
-      } finally {
-        if (active) setLoading(false);
+    }
+    setError(null);
+    try {
+      const res = await fetch("/api/standings", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error ?? "Erro ao carregar classificação.");
+      }
+      setData(json);
+    } catch (err) {
+      if (!opts?.silent) {
+        setError(
+          err instanceof Error ? err.message : "Erro ao carregar dados."
+        );
+      }
+    } finally {
+      if (!opts?.silent) {
+        setLoading(false);
       }
     }
-    load();
-    return () => {
-      active = false;
-    };
   }, []);
+
+  useEffect(() => {
+    void loadStandings({ silent: false });
+  }, [loadStandings]);
+
+  useEffect(() => {
+    if (!registerRefresh) return;
+    return registerRefresh(() => loadStandings({ silent: true }));
+  }, [registerRefresh, loadStandings]);
 
   async function openRoundDetail(roundId: string) {
     setDetailLoading(true);
