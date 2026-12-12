@@ -22,6 +22,7 @@ export async function getActiveScoringRules(): Promise<ScoringRulesConfig> {
   }
   return {
     points1x2: rule.points1x2,
+    pointsDupla: rule.pointsDupla,
     pointsExactScore: rule.pointsExactScore,
     exactMatchOutcomeFallback: rule.exactMatchOutcomeFallback,
   };

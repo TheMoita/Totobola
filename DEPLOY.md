@@ -21,7 +21,7 @@ Este guia cobre a colocação em produção da app **Totobola** usando exclusiva
    *(Em alternativa ao `db:migrate`, podes usar `npm run db:push` para sincronizar o schema diretamente.)*
    O `db:seed` cria de forma idempotente:
    - Época ativa `2026/27`
-   - Regras de pontuação (`1` ponto por `1/X/2`, `5` pontos por Resultado Exato e `+1` ponto de desfecho se falhar os golos exatos mas acertar no `1/X/2` aos 90')
+   - Regras de pontuação (`3` pontos por `1/X/2` simples, `2` pontos por Dupla, `5` pontos por Resultado Exato no 15.º jogo e `3` pontos de desfecho se falhar os golos exatos mas acertar no `1/X/2` aos 90')
    - As 12 ligas em `leagues_config` (com `por.2` já desativada por indisponibilidade na ESPN)
 
 ---

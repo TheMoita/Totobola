@@ -381,7 +381,7 @@ export function JornadaTab({
               </span>
               {isLocked && p.totalPoints !== null && (
                 <span className="tabular-nums font-extrabold">
-                  ({p.totalPoints} pts)
+                  ({p.totalPoints} {p.totalPoints === 1 ? "pt" : "pts"})
                 </span>
               )}
             </span>

@@ -73,6 +73,7 @@ export async function ensureActiveSeasonAndDefaults() {
   if (rulesCount === 0) {
     await db.insert(scoringRules).values({
       points1x2: DEFAULT_SCORING_RULES.points1x2,
+      pointsDupla: DEFAULT_SCORING_RULES.pointsDupla,
       pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
       exactMatchOutcomeFallback: DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
     });

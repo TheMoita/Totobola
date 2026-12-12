@@ -260,7 +260,10 @@ export function ClassificacaoTab({ registerRefresh }: ClassificacaoTabProps) {
                   {item.isLocked && item.scores.length > 0 ? (
                     <p className="mt-1 truncate text-xs text-[#4B5563]">
                       {item.scores
-                        .map((s) => `${s.displayName}: ${s.totalPoints} pts`)
+                        .map(
+                          (s) =>
+                            `${s.displayName}: ${s.totalPoints} ${s.totalPoints === 1 ? "pt" : "pts"}`
+                        )
                         .join(" • ")}
                     </p>
                   ) : (

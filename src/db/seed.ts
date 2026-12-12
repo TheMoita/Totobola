@@ -25,6 +25,7 @@ async function seed() {
       .update(scoringRules)
       .set({
         points1x2: DEFAULT_SCORING_RULES.points1x2,
+        pointsDupla: DEFAULT_SCORING_RULES.pointsDupla,
         pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
         exactMatchOutcomeFallback:
           DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
@@ -33,6 +34,7 @@ async function seed() {
   } else {
     await db.insert(scoringRules).values({
       points1x2: DEFAULT_SCORING_RULES.points1x2,
+      pointsDupla: DEFAULT_SCORING_RULES.pointsDupla,
       pointsExactScore: DEFAULT_SCORING_RULES.pointsExactScore,
       exactMatchOutcomeFallback:
         DEFAULT_SCORING_RULES.exactMatchOutcomeFallback,
@@ -54,7 +56,7 @@ async function seed() {
     .onConflictDoNothing({ target: leaguesConfig.slug });
 
   console.log(
-    "Seed concluído: época 2026/27, regras de pontuação (1X2=1, Exato=5, Desfecho=1) e 12 ligas."
+    "Seed concluído: época 2026/27, regras de pontuação (Simples=3, Dupla=2, Exato=5, Desfecho=3) e 12 ligas."
   );
 }
 

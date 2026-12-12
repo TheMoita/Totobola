@@ -3,12 +3,14 @@ import type { MatchStatus } from "@/lib/providers/espn";
 
 export interface ScoringRulesConfig {
   points1x2: number;
+  pointsDupla: number;
   pointsExactScore: number;
   exactMatchOutcomeFallback: boolean;
 }
 
 export const DEFAULT_SCORING_RULES: ScoringRulesConfig = {
-  points1x2: 1,
+  points1x2: 3,
+  pointsDupla: 2,
   pointsExactScore: 5,
   exactMatchOutcomeFallback: true,
 };
@@ -163,9 +165,17 @@ export function scoreMatchPrediction(
     (actualOutcome === "X" && item.pickX) ||
     (actualOutcome === "2" && item.pick2);
 
+  const selectedPicksCount =
+    Number(item.pick1) + Number(item.pickX) + Number(item.pick2);
+  const isDupla = selectedPicksCount === 2;
+
   return {
     matchId: match.id,
-    pointsEarned: isHit1x2 ? rules.points1x2 : 0,
+    pointsEarned: isHit1x2
+      ? isDupla
+        ? rules.pointsDupla
+        : rules.points1x2
+      : 0,
     isHit1x2,
     isExactHit: false,
     isOutcomeFallbackHit: false,
