@@ -18,7 +18,7 @@ interface ClassificacaoTabProps {
 
 export function ClassificacaoTab({ registerRefresh }: ClassificacaoTabProps) {
   const [data, setData] = useState<StandingsApiResponse | null>(null);
-  const [filter, setFilter] = useState<StandingsFilter>("DOMESTIC");
+  const [filter, setFilter] = useState<StandingsFilter>("OVERALL");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,9 +124,9 @@ export function ClassificacaoTab({ registerRefresh }: ClassificacaoTabProps) {
       <div className="grid grid-cols-3 rounded-xl border border-[#E5E7EB] bg-white p-1 shadow-xs">
         {(
           [
+            { key: "OVERALL", label: "Geral" },
             { key: "DOMESTIC", label: "Ligas" },
             { key: "EUROPEAN", label: "Europeias" },
-            { key: "OVERALL", label: "Geral" },
           ] as const
         ).map((tab) => {
           const active = filter === tab.key;
