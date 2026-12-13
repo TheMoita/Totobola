@@ -10,7 +10,6 @@ import { TeamLogo } from "./TeamLogo";
 
 export interface MatchCardFrameProps {
   match: SerializedMatch;
-  scoringRules: ScoringRulesConfig;
   tone?: MatchCardTone;
   headerBadge?: ReactNode;
   onOpenStats?: (match: SerializedMatch) => void;
@@ -96,7 +95,6 @@ function getActualOutcome(match: SerializedMatch): "1" | "X" | "2" | null {
 
 export function MatchCardFrame({
   match,
-  scoringRules,
   tone = "neutral",
   headerBadge,
   onOpenStats,
@@ -138,16 +136,6 @@ export function MatchCardFrame({
           )}
         </div>
       </div>
-
-      {/* Exact-Score Rule Banner (shown on neutral/upcoming or Comparar cards only) */}
-      {match.isExactScore && tone === "neutral" && (
-        <div className="mb-3 rounded-xl bg-[#FEF2F2] px-3 py-1.5 text-center text-[10px] font-extrabold uppercase tracking-wider text-[#C8102E]">
-          RESULTADO EXATO • +{scoringRules.pointsExactScore} PTS
-          {scoringRules.exactMatchOutcomeFallback
-            ? ` / +${scoringRules.points1x2} DESFECHO`
-            : ""}
-        </div>
-      )}
 
       {/* Side-by-Side Confrontation (3 Columns) */}
       <div className="my-3 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
@@ -270,7 +258,6 @@ export function MatchCard({
   return (
     <MatchCardFrame
       match={match}
-      scoringRules={scoringRules}
       tone={tone}
       onOpenStats={onOpenStats}
       headerBadge={

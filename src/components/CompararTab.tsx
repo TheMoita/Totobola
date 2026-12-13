@@ -227,11 +227,7 @@ export function CompararTab({
 
       {/* Per-match comparison cards */}
       {round.matches.map((match) => (
-        <MatchCardFrame
-          key={match.id}
-          match={match}
-          scoringRules={scoringRules}
-        >
+        <MatchCardFrame key={match.id} match={match}>
           <div className={`grid ${gridColsClass} gap-1.5`}>
             {displayPlayers.map((player) => {
               const item = itemMaps.get(player.userId)?.get(match.id);
@@ -262,16 +258,8 @@ export function CompararTab({
                       {player.displayName}
                     </span>
                   </div>
-                  <span
-                    className={`tabular-nums mt-0.5 whitespace-nowrap font-extrabold leading-tight ${
-                      displayPlayers.length >= 3 ? "text-[11px]" : "text-xs"
-                    }`}
-                  >
-                    {status === "exact_hit"
-                      ? `${label} (+${scoringRules.pointsExactScore})`
-                      : status === "fallback_hit"
-                        ? `${label} (+${scoringRules.points1x2} 1X2)`
-                        : label}
+                  <span className="tabular-nums mt-0.5 whitespace-nowrap text-xs font-extrabold leading-tight">
+                    {label}
                   </span>
                 </div>
               );
