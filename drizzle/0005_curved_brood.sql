@@ -1,0 +1,1 @@
+ALTER TABLE "rounds" ADD COLUMN "late_entry_open" boolean DEFAULT false NOT NULL;

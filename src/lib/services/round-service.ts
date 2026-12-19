@@ -26,6 +26,7 @@ import {
   type NormalizedEspnMatch,
 } from "@/lib/providers/espn";
 import { processPendingRoundReminders } from "@/lib/notifications/web-push";
+import { syncLateEntryAutoClose } from "./late-entry-service";
 import { recalculateRoundScores } from "./scoring-service";
 
 const MANUAL_SYNC_COOLDOWN_SECONDS = 120;
@@ -551,6 +552,15 @@ export async function syncResultsFromEspn(options?: {
 
   for (const roundId of affectedRoundIds) {
     await recalculateRoundScores(roundId);
+  }
+
+  for (const round of activeRounds) {
+    if (!round.lateEntryOpen) continue;
+    const latestRoundMatches = await db
+      .select()
+      .from(matches)
+      .where(eq(matches.roundId, round.id));
+    await syncLateEntryAutoClose(round, latestRoundMatches, nowUtc);
   }
 
   const espnFailed = succeededSources === 0 && errors.length > 0;

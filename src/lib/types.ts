@@ -92,6 +92,10 @@ export interface AdminRoundRow {
   category: CompetitionCategory;
   weekKey: string;
   status: "OPEN" | "LOCKED" | "FINISHED";
+  lateEntryOpen: boolean;
+  lateEntryActive: boolean;
+  bettableMatchesCount: number;
+  missingUsers: string[];
   lockTimeUtc: string;
   createdAt: string;
   predictionsCount: number;

@@ -1,5 +1,11 @@
 import { getMaxDuplasForMatchCount } from "@/lib/domain/predictions";
 import { isRoundLocked } from "@/lib/domain/windows";
+import {
+  canUserSubmitLate,
+  canUserViewCompare,
+  getBettableMatches,
+  isLateEntryActive,
+} from "@/lib/late-entry";
 import { DEFAULT_LEAGUES, type CompetitionCategory } from "@/lib/leagues";
 import type { MatchStatus } from "@/lib/providers/espn";
 
@@ -58,6 +64,7 @@ export interface PrivacyRoundRecord {
   category: CompetitionCategory;
   weekKey: string;
   status: "OPEN" | "LOCKED" | "FINISHED";
+  lateEntryOpen?: boolean;
   lockTimeUtc: Date;
 }
 
@@ -113,6 +120,11 @@ export interface SerializedRoundPayload {
   weekKey: string;
   status: "OPEN" | "LOCKED" | "FINISHED";
   isLocked: boolean;
+  lateEntryOpen: boolean;
+  lateEntryActive: boolean;
+  canSubmitLate: boolean;
+  bettableMatchIds: string[];
+  compareBlockedReason: "ROUND_OPEN" | "LATE_ENTRY_SUBMIT_REQUIRED" | null;
   lockTimeUtc: string;
   maxDuplas: number;
   hasAnyStartedMatch: boolean;
@@ -182,6 +194,36 @@ export function serializeRoundForUser(params: {
     a.displayName.localeCompare(b.displayName, "pt-PT")
   );
 
+  const ownPred = predictionByUserId.get(currentUserId);
+  const hasSubmittedSlip = Boolean(ownPred);
+  const lateEntryOpen = Boolean(round.lateEntryOpen);
+  const lateEntryActive = isLateEntryActive(
+    { ...round, lateEntryOpen },
+    sortedMatches,
+    nowUtc
+  );
+  const canSubmitLate = canUserSubmitLate(
+    { ...round, lateEntryOpen },
+    sortedMatches,
+    hasSubmittedSlip,
+    nowUtc
+  );
+  const canViewCompare = canUserViewCompare(
+    { ...round, lateEntryOpen },
+    sortedMatches,
+    hasSubmittedSlip,
+    nowUtc
+  );
+  const bettableMatchIds = getBettableMatches(sortedMatches, nowUtc).map(
+    (m) => m.id
+  );
+  const compareBlockedReason: "ROUND_OPEN" | "LATE_ENTRY_SUBMIT_REQUIRED" | null =
+    !canViewCompare
+      ? lateEntryActive && !hasSubmittedSlip
+        ? "LATE_ENTRY_SUBMIT_REQUIRED"
+        : "ROUND_OPEN"
+      : null;
+
   const participants: SerializedParticipant[] = sortedUsers.map((user) => {
     const pred = predictionByUserId.get(user.id);
     return {
@@ -189,11 +231,10 @@ export function serializeRoundForUser(params: {
       displayName: user.displayName,
       avatarColor: user.avatarColor,
       submitted: Boolean(pred),
-      totalPoints: isLocked ? (pred?.totalPoints ?? 0) : null,
+      totalPoints: canViewCompare ? (pred?.totalPoints ?? 0) : null,
     };
   });
 
-  const ownPred = predictionByUserId.get(currentUserId);
   const myPrediction = ownPred
     ? {
         id: ownPred.id,
@@ -205,7 +246,7 @@ export function serializeRoundForUser(params: {
     : null;
 
   const comparisonPredictions: SerializedComparisonPrediction[] | null =
-    isLocked
+    canViewCompare
       ? sortedUsers.map((user) => {
           const pred = predictionByUserId.get(user.id);
           return {
@@ -234,6 +275,11 @@ export function serializeRoundForUser(params: {
     weekKey: round.weekKey,
     status: isLocked && round.status === "OPEN" ? "LOCKED" : round.status,
     isLocked,
+    lateEntryOpen: lateEntryActive ? true : false,
+    lateEntryActive,
+    canSubmitLate,
+    bettableMatchIds,
+    compareBlockedReason,
     lockTimeUtc: round.lockTimeUtc.toISOString(),
     maxDuplas: getMaxDuplasForMatchCount(sortedMatches.length),
     hasAnyStartedMatch,

@@ -20,6 +20,7 @@ interface MatchCardProps {
   match: SerializedMatch;
   item: PredictionItemInput;
   isLocked: boolean;
+  lateEntryLocked?: boolean;
   hasSubmittedPrediction: boolean;
   scoringRules: ScoringRulesConfig;
   onTogglePick: (match: SerializedMatch, option: "1" | "X" | "2") => void;
@@ -96,10 +97,11 @@ function getActualOutcome(match: SerializedMatch): "1" | "X" | "2" | null {
 export function MatchCardFrame({
   match,
   tone = "neutral",
+  muted = false,
   headerBadge,
   onOpenStats,
   children,
-}: MatchCardFrameProps) {
+}: MatchCardFrameProps & { muted?: boolean }) {
   const showScore =
     match.status === "IN_PROGRESS" || match.status === "FINISHED";
   const toneStyle = FRAME_STYLES_BY_TONE[tone];
@@ -198,7 +200,7 @@ export function MatchCardFrame({
         match.isExactScore && tone === "neutral"
           ? "ring-1 ring-[#C8102E]/25"
           : ""
-      }`}
+      } ${muted ? "opacity-75" : ""}`}
     >
       {onOpenStats ? (
         <button
@@ -222,6 +224,7 @@ export function MatchCard({
   match,
   item,
   isLocked,
+  lateEntryLocked = false,
   hasSubmittedPrediction,
   scoringRules,
   onTogglePick,
@@ -230,14 +233,16 @@ export function MatchCard({
 }: MatchCardProps) {
   const selectedCount =
     Number(item.pick1) + Number(item.pickX) + Number(item.pick2);
-  const isDupla = !match.isExactScore && selectedCount === 2;
+  const isDupla = !lateEntryLocked && !match.isExactScore && selectedCount === 2;
   const actualOutcome = getActualOutcome(match);
-  const tone = resolveMatchCardTone({
-    match,
-    item,
-    hasSubmittedPrediction,
-    scoringRules,
-  });
+  const tone = lateEntryLocked
+    ? "neutral"
+    : resolveMatchCardTone({
+        match,
+        item,
+        hasSubmittedPrediction,
+        scoringRules,
+      });
 
   const duplaBadgeClass =
     tone === "hit"
@@ -259,6 +264,7 @@ export function MatchCard({
     <MatchCardFrame
       match={match}
       tone={tone}
+      muted={lateEntryLocked}
       onOpenStats={onOpenStats}
       headerBadge={
         isDupla ? (
@@ -270,8 +276,14 @@ export function MatchCard({
         ) : undefined
       }
     >
-      {/* Selector: 1X2 Segmented Capsule (Matches 01-14) or Exact-Score Capsule (Match 15) */}
-      {!match.isExactScore ? (
+      {/* Selector: Late-entry locked bar, 1X2 Segmented Capsule (01-14), or Exact-Score Capsule (15) */}
+      {lateEntryLocked ? (
+        <div className="flex h-10 items-center justify-center rounded-full border border-neutral-200/80 bg-[#F4F5F7] px-3 text-xs font-bold text-neutral-500">
+          {match.status === "POSTPONED" || match.status === "CANCELED"
+            ? "Bloqueado • Sem palpite"
+            : "Já começou • Sem palpite (0 pts)"}
+        </div>
+      ) : !match.isExactScore ? (
         <div className={`grid grid-cols-3 gap-1 rounded-full p-1 ${trackClass}`}>
           {(
             [

@@ -11,6 +11,7 @@ import {
 import { requireSessionUser } from "@/lib/auth";
 import { getEuropeanWeekWindow } from "@/lib/domain/windows";
 import { handleRouteError } from "@/lib/http";
+import { syncLateEntryAutoClose } from "@/lib/services/late-entry-service";
 import {
   serializeRoundForUser,
   type SerializedRoundPayload,
@@ -51,8 +52,14 @@ async function loadAndSerializeRound(
           .where(inArray(predictionItems.predictionId, predictionIds))
       : [];
 
+  const syncedLateEntryOpen = await syncLateEntryAutoClose(
+    roundRow,
+    roundMatches,
+    nowUtc
+  );
+
   return serializeRoundForUser({
-    round: roundRow,
+    round: { ...roundRow, lateEntryOpen: syncedLateEntryOpen },
     matches: roundMatches,
     allUsers,
     predictions: roundPredictions,

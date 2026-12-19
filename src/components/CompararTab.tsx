@@ -17,6 +17,7 @@ import { MatchCardFrame } from "./MatchCard";
 interface CompararTabProps {
   round: SerializedRoundPayload | null;
   scoringRules?: ScoringRulesConfig;
+  onGoToJornada?: () => void;
 }
 
 function formatPickLabel(
@@ -35,13 +36,20 @@ function formatPickLabel(
   return parts.length > 0 ? parts.join("") : "—";
 }
 
-type PickStatus = "exact_hit" | "fallback_hit" | "hit" | "miss" | "pending";
+type PickStatus =
+  | "exact_hit"
+  | "fallback_hit"
+  | "hit"
+  | "miss"
+  | "pending"
+  | "unbet";
 
 function getPickStatus(
   match: SerializedMatch,
   item: SerializedPredictionItem | undefined,
   scoringRules: ScoringRulesConfig
 ): PickStatus {
+  if (!item) return "unbet";
   if (
     match.status !== "FINISHED" ||
     match.homeScore90 === null ||
@@ -49,7 +57,6 @@ function getPickStatus(
   ) {
     return "pending";
   }
-  if (!item) return "miss";
 
   if (match.isExactScore) {
     if (
@@ -89,6 +96,7 @@ function getPlayerGridColsClass(count: number): string {
 export function CompararTab({
   round,
   scoringRules = DEFAULT_SCORING_RULES,
+  onGoToJornada,
 }: CompararTabProps) {
   if (!round) {
     return (
@@ -99,6 +107,34 @@ export function CompararTab({
         <p className="mt-1 text-sm text-[#6B7280]">
           Quando existir uma jornada ativa, poderás comparar os palpites aqui.
         </p>
+      </div>
+    );
+  }
+
+  if (round.compareBlockedReason === "LATE_ENTRY_SUBMIT_REQUIRED") {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-[#FDE68A] bg-white p-5 text-center shadow-xs">
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-[#FEF3C7] text-[#B45309]">
+            <Lock className="h-5 w-5" />
+          </div>
+          <h2 className="text-base font-bold text-[#111827]">
+            Apostas tardias abertas
+          </h2>
+          <p className="mt-1.5 text-sm text-[#6B7280]">
+            Para veres os palpites dos outros amigos, submete primeiro o teu
+            boletim com os jogos que ainda não começaram.
+          </p>
+          {onGoToJornada && (
+            <button
+              type="button"
+              onClick={onGoToJornada}
+              className="mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-[#C8102E] px-4 text-xs font-extrabold text-white transition hover:bg-[#A30D24]"
+            >
+              Ir para a Jornada
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -236,7 +272,10 @@ export function CompararTab({
 
               let boxClass =
                 "border-neutral-200/80 bg-[#F4F5F7] text-neutral-900";
-              if (status === "hit" || status === "exact_hit") {
+              if (status === "unbet") {
+                boxClass =
+                  "border-neutral-200/70 bg-[#F4F5F7] text-neutral-400";
+              } else if (status === "hit" || status === "exact_hit") {
                 boxClass = "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]";
               } else if (status === "fallback_hit") {
                 boxClass = "border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1]";

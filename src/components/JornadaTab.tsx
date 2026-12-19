@@ -4,6 +4,11 @@ import { CheckCircle2, Clock, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { validatePredictionSlip, type PredictionItemInput } from "@/lib/domain/predictions";
 import type { ScoringRulesConfig } from "@/lib/domain/scoring";
+import {
+  canUserSubmitLate,
+  getBettableMatches,
+  getEffectiveLateEntryMaxDuplas,
+} from "@/lib/late-entry";
 import type { SerializedMatch, SerializedRoundPayload } from "@/lib/services/privacy";
 import { MatchCard } from "./MatchCard";
 import { MatchStatsModal } from "./MatchStatsModal";
@@ -106,9 +111,51 @@ export function JornadaTab({
     return () => clearInterval(timer);
   }, []);
 
-  const orderedItems = useMemo(() => {
+  const nowDate = useMemo(() => new Date(nowMs), [nowMs]);
+
+  const bettableMatches = useMemo(() => {
     if (!round) return [];
-    return round.matches.map(
+    return getBettableMatches(round.matches, nowDate);
+  }, [round, nowDate]);
+
+  const bettableIdSet = useMemo(
+    () => new Set(bettableMatches.map((m) => m.id)),
+    [bettableMatches]
+  );
+
+  const isLateEntryMode = useMemo(() => {
+    if (!round) return false;
+    return canUserSubmitLate(
+      {
+        status: round.status,
+        lockTimeUtc: round.lockTimeUtc,
+        lateEntryOpen: round.lateEntryOpen,
+      },
+      round.matches,
+      Boolean(round.myPrediction),
+      nowDate
+    );
+  }, [round, nowDate]);
+
+  const activeMatches = useMemo(() => {
+    if (!round) return [];
+    return isLateEntryMode ? bettableMatches : round.matches;
+  }, [round, isLateEntryMode, bettableMatches]);
+
+  const activeMatchIdSet = useMemo(
+    () => new Set(activeMatches.map((m) => m.id)),
+    [activeMatches]
+  );
+
+  const effectiveMaxDuplas = useMemo(() => {
+    if (!round) return 0;
+    return isLateEntryMode
+      ? getEffectiveLateEntryMaxDuplas(round.matches.length, bettableMatches)
+      : round.maxDuplas;
+  }, [round, isLateEntryMode, bettableMatches]);
+
+  const orderedItems = useMemo(() => {
+    return activeMatches.map(
       (m) =>
         itemsByMatch[m.id] ?? {
           matchId: m.id,
@@ -119,24 +166,24 @@ export function JornadaTab({
           exactAway: m.isExactScore ? 0 : null,
         }
     );
-  }, [round, itemsByMatch]);
+  }, [activeMatches, itemsByMatch]);
 
   const validation = useMemo(() => {
     if (!round) return null;
     return validatePredictionSlip(
-      round.matches.map((m) => ({
+      activeMatches.map((m) => ({
         matchId: m.id,
         slotNumber: m.slotNumber,
         isExactScore: m.isExactScore,
       })),
-      orderedItems
+      orderedItems,
+      { maxDuplasOverride: effectiveMaxDuplas }
     );
-  }, [round, orderedItems]);
+  }, [round, activeMatches, orderedItems, effectiveMaxDuplas]);
 
   const completedCount = useMemo(() => {
-    if (!round) return 0;
     let count = 0;
-    for (const m of round.matches) {
+    for (const m of activeMatches) {
       const it = itemsByMatch[m.id];
       if (!it) continue;
       if (m.isExactScore) {
@@ -146,7 +193,7 @@ export function JornadaTab({
       }
     }
     return count;
-  }, [round, itemsByMatch]);
+  }, [activeMatches, itemsByMatch]);
 
   if (!round || !validation) {
     return (
@@ -164,9 +211,16 @@ export function JornadaTab({
 
   const isLocked =
     round.isLocked || nowMs >= new Date(round.lockTimeUtc).getTime();
+  const canEditSlip = !isLocked || isLateEntryMode;
 
   function togglePick(match: SerializedMatch, option: "1" | "X" | "2") {
-    if (isLocked || match.isExactScore) return;
+    if (
+      !canEditSlip ||
+      match.isExactScore ||
+      (isLateEntryMode && !bettableIdSet.has(match.id))
+    ) {
+      return;
+    }
     setFeedback(null);
     setConfirmUnusedDuplas(false);
 
@@ -202,17 +256,19 @@ export function JornadaTab({
     // Enforce dupla limit interactively on selection
     if (prevCount < 2 && nextCount === 2) {
       const otherDuplas = Object.values(itemsByMatch).filter((it) => {
-        if (it.matchId === match.id) return false;
+        if (it.matchId === match.id || !activeMatchIdSet.has(it.matchId)) {
+          return false;
+        }
         return Number(it.pick1) + Number(it.pickX) + Number(it.pick2) === 2;
       }).length;
 
-      if (otherDuplas + 1 > round!.maxDuplas) {
+      if (otherDuplas + 1 > effectiveMaxDuplas) {
         setFeedback({
           type: "error",
           text:
-            round!.maxDuplas === 0
-              ? "Esta jornada reduzida não permite Duplas."
-              : `Já atingiste o limite de ${round!.maxDuplas} dupla(s) nesta jornada.`,
+            effectiveMaxDuplas === 0
+              ? "Esta seleção não permite Duplas."
+              : `Já atingiste o limite de ${effectiveMaxDuplas} dupla(s) permitida(s).`,
         });
         return;
       }
@@ -226,7 +282,9 @@ export function JornadaTab({
     side: "home" | "away",
     value: number
   ) {
-    if (isLocked) return;
+    if (!canEditSlip || (isLateEntryMode && !bettableIdSet.has(match.id))) {
+      return;
+    }
     setFeedback(null);
     const clamped = Math.max(0, Math.min(99, Math.trunc(value)));
     const current = itemsByMatch[match.id] ?? {
@@ -278,6 +336,21 @@ export function JornadaTab({
       const data = await response.json();
 
       if (!response.ok) {
+        if (
+          response.status === 409 &&
+          Array.isArray(data.startedMatchIds) &&
+          data.startedMatchIds.length > 0
+        ) {
+          const startedIds = new Set<string>(data.startedMatchIds);
+          setItemsByMatch((prev) => {
+            const next = { ...prev };
+            for (const id of startedIds) {
+              delete next[id];
+            }
+            return next;
+          });
+          await onRefresh();
+        }
         setFeedback({
           type: "error",
           text: data.error ?? "Não foi possível guardar o boletim.",
@@ -319,7 +392,7 @@ export function JornadaTab({
   const hasSubmittedPrediction = Boolean(round.myPrediction);
 
   return (
-    <div className={isLocked ? "space-y-3 pb-4" : "space-y-3 pb-28"}>
+    <div className={canEditSlip ? "space-y-3 pb-28" : "space-y-3 pb-4"}>
       {/* Round Summary Card */}
       <section className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 shadow-xs">
         <div className="flex items-center justify-between gap-2">
@@ -405,6 +478,16 @@ export function JornadaTab({
         )}
       </section>
 
+      {isLateEntryMode && (
+        <div className="rounded-xl border border-[#FDE68A] bg-[#FEF3C7] px-3.5 py-2.5 text-xs font-semibold text-[#92400E]">
+          Apostas reabertas — preenche{" "}
+          {bettableMatches.length === 1
+            ? "o jogo por começar"
+            : `os ${bettableMatches.length} jogos por começar`}
+          .
+        </div>
+      )}
+
       {feedback && (
         <div
           className={`rounded-xl border px-3.5 py-2.5 text-xs font-semibold ${
@@ -429,12 +512,14 @@ export function JornadaTab({
           exactHome: null,
           exactAway: null,
         };
+        const matchLateLocked = isLateEntryMode && !bettableIdSet.has(match.id);
         return (
           <MatchCard
             key={match.id}
             match={match}
             item={item}
-            isLocked={isLocked}
+            isLocked={isLateEntryMode ? matchLateLocked : isLocked}
+            lateEntryLocked={matchLateLocked}
             hasSubmittedPrediction={hasSubmittedPrediction}
             scoringRules={scoringRules}
             onTogglePick={togglePick}
@@ -454,12 +539,14 @@ export function JornadaTab({
           exactHome: 0,
           exactAway: 0,
         };
+        const matchLateLocked = isLateEntryMode && !bettableIdSet.has(match.id);
         return (
           <MatchCard
             key={match.id}
             match={match}
             item={item}
-            isLocked={isLocked}
+            isLocked={isLateEntryMode ? matchLateLocked : isLocked}
+            lateEntryLocked={matchLateLocked}
             hasSubmittedPrediction={hasSubmittedPrediction}
             scoringRules={scoringRules}
             onTogglePick={togglePick}
@@ -470,7 +557,7 @@ export function JornadaTab({
       })}
 
       {/* Fixed Betano-style Betslip Bar above floating navigation capsule */}
-      {!isLocked && (
+      {canEditSlip && (
         <div className="fixed left-3 right-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-[35] mx-auto max-w-[420px] rounded-2xl border border-black/10 bg-white/95 px-3 py-2.5 shadow-[0_8px_24px_rgba(0,0,0,0.10)] backdrop-blur-md supports-[backdrop-filter:blur(1px)]:bg-white/90">
           <div className="w-full">
             {confirmUnusedDuplas && validation.warnings.length > 0 && (
@@ -500,16 +587,16 @@ export function JornadaTab({
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <span className="tabular-nums text-xs font-bold text-[#111827]">
-                  Jogos: {completedCount}/{round.matches.length}
+                  Jogos: {completedCount}/{activeMatches.length}
                 </span>
                 <span
                   className={`tabular-nums rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                    validation.stats.duplasUsed === round.maxDuplas
+                    validation.stats.duplasUsed === effectiveMaxDuplas
                       ? "bg-[#DCFCE7] text-[#15803D]"
                       : "bg-[#FEF2F2] text-[#C8102E]"
                   }`}
                 >
-                  Duplas: {validation.stats.duplasUsed}/{round.maxDuplas}
+                  Duplas: {validation.stats.duplasUsed}/{effectiveMaxDuplas}
                 </span>
               </div>
 
@@ -521,9 +608,11 @@ export function JornadaTab({
               >
                 {saving
                   ? "A guardar..."
-                  : round.myPrediction
-                    ? "Atualizar Boletim"
-                    : "Guardar Boletim"}
+                  : isLateEntryMode
+                    ? "Submeter Boletim"
+                    : round.myPrediction
+                      ? "Atualizar Boletim"
+                      : "Guardar Boletim"}
               </button>
             </div>
           </div>

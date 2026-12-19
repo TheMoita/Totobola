@@ -7,6 +7,16 @@ import { requireSessionUser } from "@/lib/auth";
 import { validatePredictionSlip } from "@/lib/domain/predictions";
 import { isRoundLocked } from "@/lib/domain/windows";
 import { handleRouteError } from "@/lib/http";
+import {
+  getBettableMatches,
+  getEffectiveLateEntryMaxDuplas,
+  isLateEntryActive,
+} from "@/lib/late-entry";
+import { syncLateEntryAutoClose } from "@/lib/services/late-entry-service";
+
+export const dynamic = "force-dynamic";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" } as const;
 
 const submitPredictionSchema = z.object({
   roundId: z.string().uuid("Identificador de jornada inválido."),
@@ -33,7 +43,7 @@ export async function POST(request: Request) {
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? "Dados do boletim inválidos." },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -49,20 +59,7 @@ export async function POST(request: Request) {
     if (!round) {
       return NextResponse.json(
         { error: "Jornada não encontrada." },
-        { status: 404 }
-      );
-    }
-
-    if (round.status !== "OPEN" || isRoundLocked(round.lockTimeUtc, nowUtc)) {
-      if (round.status === "OPEN") {
-        await db
-          .update(rounds)
-          .set({ status: "LOCKED" })
-          .where(eq(rounds.id, round.id));
-      }
-      return NextResponse.json(
-        { error: "O prazo de apostas para esta jornada já fechou." },
-        { status: 423 }
+        { status: 404, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -71,13 +68,96 @@ export async function POST(request: Request) {
       .from(matches)
       .where(eq(matches.roundId, round.id));
 
+    const [existingPrediction] = await db
+      .select()
+      .from(predictions)
+      .where(
+        and(eq(predictions.roundId, round.id), eq(predictions.userId, user.id))
+      )
+      .limit(1);
+
+    const lockedNow =
+      round.status !== "OPEN" || isRoundLocked(round.lockTimeUtc, nowUtc);
+
+    let effectiveMatchesForValidation = roundMatches;
+    let maxDuplasOverride: number | undefined;
+
+    if (lockedNow) {
+      const effectiveStatus = round.status === "OPEN" ? "LOCKED" : round.status;
+      if (round.status === "OPEN") {
+        await db
+          .update(rounds)
+          .set({ status: "LOCKED" })
+          .where(eq(rounds.id, round.id));
+      }
+
+      const syncedLateEntryOpen = await syncLateEntryAutoClose(
+        { ...round, status: effectiveStatus },
+        roundMatches,
+        nowUtc
+      );
+
+      if (
+        !isLateEntryActive(
+          {
+            ...round,
+            status: effectiveStatus,
+            lateEntryOpen: syncedLateEntryOpen,
+          },
+          roundMatches,
+          nowUtc
+        )
+      ) {
+        return NextResponse.json(
+          { error: "As apostas para esta jornada estão fechadas." },
+          { status: 403, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      if (existingPrediction) {
+        return NextResponse.json(
+          { error: "Já submeteste o teu boletim para esta jornada." },
+          { status: 403, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      const bettableMatches = getBettableMatches(roundMatches, nowUtc);
+      const bettableIdSet = new Set(bettableMatches.map((m) => m.id));
+      const roundMatchIdSet = new Set(roundMatches.map((m) => m.id));
+
+      const startedMatchIds = parsed.data.items
+        .filter(
+          (item) =>
+            roundMatchIdSet.has(item.matchId) && !bettableIdSet.has(item.matchId)
+        )
+        .map((item) => item.matchId);
+
+      if (startedMatchIds.length > 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Um ou mais jogos começaram entretanto e foram bloqueados. Revê os restantes jogos e volta a submeter.",
+            startedMatchIds,
+          },
+          { status: 409, headers: NO_STORE_HEADERS }
+        );
+      }
+
+      effectiveMatchesForValidation = bettableMatches;
+      maxDuplasOverride = getEffectiveLateEntryMaxDuplas(
+        roundMatches.length,
+        bettableMatches
+      );
+    }
+
     const validation = validatePredictionSlip(
-      roundMatches.map((m) => ({
+      effectiveMatchesForValidation.map((m) => ({
         matchId: m.id,
         slotNumber: m.slotNumber,
         isExactScore: m.isExactScore,
       })),
-      parsed.data.items
+      parsed.data.items,
+      maxDuplasOverride !== undefined ? { maxDuplasOverride } : undefined
     );
 
     if (!validation.valid) {
@@ -87,17 +167,9 @@ export async function POST(request: Request) {
           errors: validation.errors,
           stats: validation.stats,
         },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
-
-    const [existingPrediction] = await db
-      .select()
-      .from(predictions)
-      .where(
-        and(eq(predictions.roundId, round.id), eq(predictions.userId, user.id))
-      )
-      .limit(1);
 
     let predictionId: string;
     let updatedAt = nowUtc;
@@ -152,13 +224,16 @@ export async function POST(request: Request) {
         });
     }
 
-    return NextResponse.json({
-      ok: true,
-      predictionId,
-      updatedAt: updatedAt.toISOString(),
-      warnings: validation.warnings,
-      stats: validation.stats,
-    });
+    return NextResponse.json(
+      {
+        ok: true,
+        predictionId,
+        updatedAt: updatedAt.toISOString(),
+        warnings: validation.warnings,
+        stats: validation.stats,
+      },
+      { headers: NO_STORE_HEADERS }
+    );
   } catch (err) {
     return handleRouteError(err, "Não foi possível guardar o boletim.");
   }

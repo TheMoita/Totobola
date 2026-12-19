@@ -358,6 +358,7 @@ export function AppShell({ user }: AppShellProps) {
             <CompararTab
               round={currentRound}
               scoringRules={data?.scoringRules ?? DEFAULT_SCORING_RULES}
+              onGoToJornada={() => setActiveTab("JORNADA")}
             />
           ) : activeTab === "CLASSIFICACAO" ? (
             <ClassificacaoTab registerRefresh={registerTabRefresh} />

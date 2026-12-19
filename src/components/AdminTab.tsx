@@ -143,6 +143,46 @@ export function AdminTab({ onDataChanged, registerRefresh }: AdminTabProps) {
     }
   }
 
+  async function handleToggleLateEntry(round: AdminRoundRow, open: boolean) {
+    setBusyKey(`late-${round.id}`);
+    setFeedback(null);
+    try {
+      const res = await fetch(
+        `/api/admin/rounds/${encodeURIComponent(round.id)}/late-entry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ open }),
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(
+          json.error ?? "Não foi possível alterar as apostas tardias."
+        );
+      }
+
+      setFeedback({
+        type: "ok",
+        text: open
+          ? `Apostas tardias abertas (${json.bettableMatchesCount} jogo(s) por começar).`
+          : "Apostas tardias fechadas.",
+      });
+      await Promise.all([loadOverview({ silent: true }), onDataChanged()]);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Erro ao atualizar apostas tardias.",
+      });
+    } finally {
+      setBusyKey(null);
+    }
+  }
+
   async function handleGenerate(category: CompetitionCategory) {
     setBusyKey(`gen-${category}`);
     setFeedback(null);
@@ -576,6 +616,61 @@ export function AdminTab({ onDataChanged, registerRefresh }: AdminTabProps) {
                       </button>
                     )}
                   </div>
+
+                  {round.status === "LOCKED" && (
+                    <div className="mt-2 flex flex-col gap-2 rounded-lg border border-[#E5E7EB] bg-white p-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                              Apostas Tardias
+                            </span>
+                            {round.lateEntryActive && (
+                              <span className="rounded-full bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-extrabold text-[#B45309]">
+                                Abertas
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-[11px] font-semibold text-[#111827]">
+                            {round.bettableMatchesCount === 0
+                              ? "Todos os jogos já começaram"
+                              : round.bettableMatchesCount === 1
+                                ? "1 jogo por começar"
+                                : `${round.bettableMatchesCount} jogos por começar`}
+                          </p>
+                          <p className="truncate text-[10px] text-[#6B7280]">
+                            {round.missingUsers.length > 0
+                              ? `Em falta: ${round.missingUsers.join(", ")}`
+                              : "Todos submeteram boletim"}
+                          </p>
+                        </div>
+
+                        {round.lateEntryActive ? (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => handleToggleLateEntry(round, false)}
+                            className="h-8 shrink-0 rounded-lg bg-[#C8102E] px-2.5 text-[11px] font-bold text-white transition hover:bg-[#A30D24] disabled:opacity-50"
+                          >
+                            {busyKey === `late-${round.id}`
+                              ? "A fechar..."
+                              : "Fechar Apostas"}
+                          </button>
+                        ) : round.bettableMatchesCount > 0 ? (
+                          <button
+                            type="button"
+                            disabled={busyKey !== null}
+                            onClick={() => handleToggleLateEntry(round, true)}
+                            className="h-8 shrink-0 rounded-lg bg-[#15803D] px-2.5 text-[11px] font-bold text-white transition hover:bg-[#166534] disabled:opacity-50"
+                          >
+                            {busyKey === `late-${round.id}`
+                              ? "A abrir..."
+                              : "Abrir Apostas"}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  )}
                   <div className="mt-2 space-y-1.5">
                     {round.matches.map((m) => (
                       <div

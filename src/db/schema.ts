@@ -79,6 +79,7 @@ export const rounds = pgTable(
     category: competitionCategoryEnum("category").notNull(),
     weekKey: text("week_key").notNull(),
     status: roundStatusEnum("status").notNull().default("OPEN"),
+    lateEntryOpen: boolean("late_entry_open").notNull().default(false),
     lockTimeUtc: timestamp("lock_time_utc", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
